@@ -1,0 +1,5 @@
+BEGIN IMMEDIATE;
+ALTER TABLE frames ADD COLUMN task_id TEXT;
+ALTER TABLE sessions ADD COLUMN discarded_events INTEGER NOT NULL DEFAULT 0;
+INSERT INTO schema_meta VALUES(3,datetime('now'));
+COMMIT;

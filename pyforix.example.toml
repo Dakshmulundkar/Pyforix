@@ -1,0 +1,37 @@
+[recording]
+capture_locals = true
+capture_globals = false
+capture_source = false
+memory = false
+threads = false
+tasks = false
+flight_events = 0
+flight_exceptions = []
+flight_seconds = 0
+flight_bytes = 0
+sample_interval = 100
+checkpoint_interval = 100
+queue_capacity = 512
+max_events = 100000
+max_session_bytes = 268435456
+max_seconds = 3600
+max_object_depth = 4
+max_collection_items = 50
+max_string_bytes = 512
+max_frame_bytes = 16384
+max_event_bytes = 32768
+include_paths = ["*"]
+exclude_paths = ["private/*"]
+functions = []
+
+[privacy]
+redact_secrets = true
+index_text_values = false
+exclude_variables = ["customer_id"]
+
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[storage]
+# home = "D:/PyForixData"

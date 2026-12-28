@@ -1,0 +1,15 @@
+# Security
+
+Run only trusted programs. The child has your OS permissions. Do not record production credentials or personal data. Name filters miss aliases, literals and unrecognized names. Use a private recording folder, review files before sharing and delete locally when finished. There is no encryption or secure erasure. Never attach a raw trace to an issue. Report suspected exposure privately to the repository owner with a minimal sanitized reproducer.
+
+## Trust boundaries
+
+The recorder and pytest plugin execute trusted local code with the invoking account's permissions. The recorder never executes imported programs or expressions. Environment variables, argv objects, arbitrary exception strings and target output are excluded by default. Inspect stdout and stderr separately before sharing. The user can copy sensitive values into ordinary variables, file names or dictionaries. Name-based matching cannot track provenance.
+
+- Keep PYFORIX_HOME in a private local folder. On Windows restrict the folder ACL to the intended account. On POSIX new folders request owner-only access. Existing permissions are not changed.
+- Review pyforix.toml before use in a new project. It can opt into masked source, global bindings, larger budgets or an alternate data location. Set PYFORIX_HOME explicitly when handling unfamiliar projects.
+- Sensitive identifiers are normalized before matching. Keys in exact built-in dictionaries are checked before values are frozen. Sources containing strings, comments or sensitive identifiers are masked. Numeric literals and identifiers can remain visible. Avoid capturing sensitive source altogether.
+- The API listens on 127.0.0.1. A short-lived private launcher contains a one-use fragment. Exchange requires the exact local origin and a custom header. Subsequent requests use an HttpOnly SameSite cookie. Never forward the port or use an untrusted browser profile. Another process on the same account can read recordings directly.
+- The DSL accepts an allowlist of filters, bound values and read-only SQLite queries. Project paths and test commands are never taken from an import. Only structured sanitized JSON within the documented caps is accepted. Duplicate keys, invalid frame lifetimes and path traversal are refused. Imported data is staged and promoted only after finalization. Integrity checks cannot establish authenticity.
+- The manual evidence workflow runs on the default branch only and requires an operator-selected, reviewed ancestor. It checks ancestry and the selected test, lock and configuration before execution. The baseline must pass. Its artifact list contains reports and checksums only. Protect the default branch, review the chosen ancestor and review all outputs before wider distribution. No pull request comments or write permissions are required.
+- Only the static demo build is intended for eventual public hosting. It includes curated data and no local API. Regenerate, inspect and approve its contents before publishing. No deployment has been authorized.

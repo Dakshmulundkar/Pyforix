@@ -1,0 +1,14 @@
+*
+!dashboard/
+!dashboard/package*.json
+!dashboard/src/
+!dashboard/src/**
+!dashboard/tsconfig.json
+!dashboard/index.html
+!dashboard/vite.config.ts
+!dashboard/demo/
+!dashboard/demo/**
+!demo/
+!demo/manifest.json
+dashboard/node_modules
+dashboard/test-results

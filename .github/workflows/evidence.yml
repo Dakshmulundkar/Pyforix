@@ -1,0 +1,62 @@
+name: Compare reviewed test evidence
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Reviewed passing ancestor commit (full SHA)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYFORIX_HOME: ${{ github.workspace }}/.pyforix/candidate
+      GOOD_HOME: ${{ github.workspace }}/.pyforix/good
+      GOOD_REV: ${{ inputs.baseline }}
+      TEST: tests/unit/test_package.py
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.5.9"
+      - name: Check ancestry and identical test, lock and project configuration
+        run: |
+          [[ "$GOOD_REV" =~ ^[a-f0-9]{40}$ ]]
+          test "$GOOD_REV" != "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GOOD_REV" "$GITHUB_SHA"
+          git diff --quiet "$GOOD_REV" "$GITHUB_SHA" -- "$TEST" pyproject.toml uv.lock pyforix.toml
+          git worktree add --detach "$RUNNER_TEMP/reviewed" "$GOOD_REV"
+          uv sync --locked --group dev --python 3.12
+      - name: Verify selected baseline passes
+        id: baseline
+        run: |
+          cd "$RUNNER_TEMP/reviewed"
+          uv sync --locked --group dev --python 3.12
+          PYFORIX_HOME="$GOOD_HOME" uv run --no-sync pytest -p pyforix.integrations.pytest_plugin --pyforix "$TEST"
+      - name: Run selected candidate
+        id: candidate
+        run: uv run --no-sync pytest -p pyforix.integrations.pytest_plugin --pyforix "$TEST"
+      - name: Generate sanitized summaries even on candidate failure
+        if: always() && steps.baseline.outcome == 'success' && steps.candidate.outcome != 'skipped'
+        run: |
+          uv run --no-sync python scripts/ci_report.py --baseline "$GOOD_HOME" --revision "$GITHUB_SHA" --good-revision "$GOOD_REV" --output evidence
+          cd evidence
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.baseline.outcome == 'success'
+        with:
+          name: execution-evidence
+          path: |
+            evidence/report.json
+            evidence/report.md
+            evidence/report.html
+            evidence/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 5

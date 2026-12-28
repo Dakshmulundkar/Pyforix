@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyforix"
+dynamic = ["version"]
+description = "Record Python execution, inspect historical state, and compare failing runs"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.14"
+keywords = ["debugging", "execution-tracing", "profiling", "pytest"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Software Development :: Debuggers",
+    "Typing :: Typed",
+]
+dependencies = [
+    "fastapi>=0.115,<1",
+    "lark>=1.2,<2",
+    "platformdirs>=4,<5",
+    "psutil>=6",
+    "pydantic>=2,<3",
+    "pytest>=8",
+    "typer>=0.16,<1",
+    "uvicorn>=0.34,<1",
+]
+
+[project.urls]
+Repository = "https://github.com/Dakshmulundkar/Pyforix"
+Issues = "https://github.com/Dakshmulundkar/Pyforix/issues"
+
+[project.scripts]
+pyforix = "pyforix.cli.main:app"
+
+[project.entry-points.pytest11]
+"pyforix.integrations.pytest_plugin" = "pyforix.integrations.pytest_plugin"
+
+# Retain existing install commands now that these features ship by default.
+[project.optional-dependencies]
+web = []
+profiling = []
+pytest = []
+
+[dependency-groups]
+dev = [
+    "coverage>=7.6",
+    "httpx>=0.27",
+    "hypothesis",
+    "mypy",
+    "pytest-cov",
+    "ruff",
+    "types-psutil>=7.2.2.20261223",
+]
+
+[tool.hatch.version]
+path = "src/pyforix/__init__.py"
+
+[tool.hatch.build]
+artifacts = ["src/pyforix/api/static/index.html", "src/pyforix/api/static/assets/*.js", "src/pyforix/api/static/assets/*.css"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pyforix"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/pyforix", "/README.md", "/pyproject.toml", "/SECURITY.md", "/pyforix.example.toml"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".uv-python", ".uv-cache", ".uv-check-*", ".venv313", ".wheel-test"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+# The SDK owns sys.settrace. Use CPython's independent coverage monitoring API.
+core = "sysmon"

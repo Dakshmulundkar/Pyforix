@@ -1,0 +1,17 @@
+start: "FIND"i target "WHERE"i condition ("AND"i condition)* [ordering] ["LIMIT"i INT]
+target: "EVENTS"i -> events
+      | "FIRST"i "CHANGE"i -> first
+      | "CALLS"i -> calls
+      | "FUNCTIONS"i -> functions
+ordering: "ORDER"i "BY"i "duration_ms" DIRECTION
+DIRECTION: "ASC"i | "DESC"i
+condition: FIELD OP (ESCAPED_STRING|SIGNED_NUMBER)
+         | FIELD "IS"i QUALITY
+FIELD: "variable" | "function" | "value" | "type" | "event" | "line" | "duration_ms" | /argument\.[A-Za-z_][A-Za-z_0-9]*/
+OP: "=" | "!=" | "<=" | ">=" | "<" | ">"
+QUALITY: "NULL"i | "UNKNOWN"i
+%import common.ESCAPED_STRING
+%import common.INT
+%import common.SIGNED_NUMBER
+%import common.WS
+%ignore WS
