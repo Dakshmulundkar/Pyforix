@@ -1,59 +1,133 @@
-# PyForix
+<h1 align="center">PyForix</h1>
 
-Record a Python program, step through its history, and compare a failing run with a known-good one. PyForix stores observations in local SQLite databases and serves an offline dashboard.
+<p align="center"><strong>Time-travel debugging and execution comparison for Python</strong></p>
 
-[Repository](https://github.com/Dakshmulundkar/Pyforix) · [CLI](docs/cli.md) · [Python SDK](docs/sdk.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  <a href="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml"><img src="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml/badge.svg?branch=main" alt="CI checks on main"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/CPython-3.12%20%7C%203.13-3776AB?logo=python&amp;logoColor=white" alt="CPython 3.12 and 3.13"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/status-alpha-D97706" alt="Development status: alpha"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-087F73" alt="Apache License 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/cli.md">CLI</a> ·
+  <a href="docs/sdk.md">Python SDK</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+PyForix records a Python program so you can step backward from a failure, follow a variable through earlier calls, and compare two runs side by side. Recordings stay in local SQLite databases. The dashboard works offline.
+
+**Why did a withdrawal of 2,000 leave only 6,000 in a 10,000 account?** At event 9, the balance is already 8,000. The highlighted line is about to subtract the same amount again.
+
+![PyForix Explorer showing the second deduction in buggy.py, the call stack, and the history of balance at event 9](docs/images/explorer.png)
+
+## Features
+
+| Workflow | What you can do |
+| --- | --- |
+| Replay a failure | Jump to an exception and step through recorded lines, stack frames, and local values. |
+| Trace a variable | Follow its updates within a frame or query events by name and value. |
+| Compare executions | Inspect a possible divergence between a baseline and a failing run, then open the corresponding events. |
+| Investigate flaky tests | Keep failed pytest recordings or repeat a test with different hash seeds. |
+| Profile a run | Explore call durations, process memory samples, and Python allocation peaks. |
+| Limit recording size | Use flight recorder mode to retain a rolling window of recent events. |
 
 ## Installation
 
-Use CPython 3.12 or 3.13 in a virtual environment. Install the local development wheel from the directory containing it.
+PyForix is in **alpha** and has no public PyPI release yet. To try the examples, start with an activated **CPython 3.12 or 3.13** virtual environment and **Node.js 24** with npm.
 
 ```sh
-python -m pip install ./pyforix-0.1.0.dev0-py3-none-any.whl
-pyforix record app.py
+git clone https://github.com/Dakshmulundkar/Pyforix.git
+cd Pyforix
+npm --prefix dashboard ci
+npm --prefix dashboard run build
+python -m pip install .
+pyforix --version
+```
+
+The dashboard build runs once before packaging. If you already have a development wheel, install it directly with `python -m pip install ./pyforix-0.1.0.dev0-py3-none-any.whl`. The wheel includes the dashboard and pytest plugin. Running PyForix requires no Node.js or separate database server.
+
+> [!WARNING]
+> Record only trusted programs. Local variables can contain credentials and personal data. Keep recordings private and review [the security guidance](SECURITY.md) before sharing any output.
+
+## Quickstart
+
+From the repository root, record the [fixed withdrawal](examples/banking/fixed.py) as your baseline and then the [buggy version](examples/banking/buggy.py).
+
+To see the source panel shown above, first review the example files and enable masked source capture in `pyforix.toml` at the repository root. This is optional and applies to new recordings.
+
+```toml
+[recording]
+capture_source = true
+```
+
+```sh
+pyforix record examples/banking/fixed.py --memory
+pyforix record examples/banking/buggy.py --memory
+```
+
+The second command intentionally raises `AssertionError` and exits with status 1. Both recordings are saved. Start the dashboard in the same terminal.
+
+```sh
 pyforix dashboard
 ```
 
-The wheel includes the web server, dashboard, profiler and pytest integration. No separate database or Node.js installation is required. The browser opens through a one-time launcher. The default address is http://127.0.0.1:8000. If that port is busy, PyForix prints the selected address.
+The browser opens through a one-time launcher. The server listens on loopback and defaults to `127.0.0.1:8000`.
 
-**Record only trusted programs.** Local variables can contain credentials and personal data. Keep recordings private. To display masked source, review the target files first and enable `capture_source = true` under `[recording]` in [pyforix.toml](pyforix.example.toml).
+1. Open the failed recording in **Explorer** and select **AssertionError**.
+2. Step back into `withdraw` and select `balance`. Under **Binding history**, move between events 9 and 10 to see the change from 8,000 to 6,000.
+3. Open **Compare** and choose the successful recording under **Compare with**. Follow the event links to inspect each run.
 
-## Investigate a failure
+![Side-by-side comparison of the balance in the fixed and buggy withdrawal recordings](docs/images/comparison.png)
 
-From a source checkout with PyForix installed, record both versions of the banking example.
+A line event shows values **before** that line executes. Replay reads recorded observations and cannot undo external side effects. A comparison points to a difference worth investigating, and the source shows why it happened.
+
+## More ways to use PyForix
+
+### Inspect recordings in the terminal
+
+Run `pyforix sessions list` to find the session IDs. Replace `GOOD` with the baseline ID and `BAD` with the failed session ID.
 
 ```sh
-pyforix record examples/banking/fixed.py
-pyforix record examples/banking/buggy.py
-pyforix dashboard
+pyforix inspect BAD --event 9
+pyforix history BAD f2 balance
+pyforix analyze BAD --format json
+pyforix compare GOOD BAD --format json
 ```
 
-The second run intentionally fails. Open the failed session, select the assertion and step back to inspect the balance. The first deduction leaves 8,000. The second leaves 6,000. In **Compare**, select the successful run as the baseline.
+### Keep failed pytest runs
 
-A line observation shows values before that line runs. Navigating recorded history cannot undo external side effects. Comparison findings are leads to investigate.
-
-## Capture tests and resource use
+Run this in a project with PyForix installed. Recording is opt-in for each pytest invocation.
 
 ```sh
 pytest --pyforix --pyforix-failures-only
-pyforix record app.py --memory
-pyforix sessions list
 ```
 
-Ordinary pytest runs leave recording disabled. For a specific Python function, use the decorator inside your project.
+### Trace a single function
+
+Save this example in a Python file in your project and run it normally. Open the resulting recording with `pyforix dashboard`.
 
 ```python
 from pyforix import trace
 
+
 @trace
-def total(price, quantity):
-    return price * quantity
+def withdraw(balance: int, amount: int) -> int:
+    balance -= amount
+    return balance
+
+
+print(withdraw(10_000, 2_000))
 ```
 
-## Development
+## Documentation
 
-See the [architecture](docs/architecture.md), [recording format](docs/trace-format.md), [benchmarks](docs/benchmarks.md) and [build instructions](CONTRIBUTING.md). This development version has no public release.
+- [CLI reference](docs/cli.md) · [Python SDK](docs/sdk.md) · [Configuration example](pyforix.example.toml)
+- [Architecture](docs/architecture.md) · [Recording format](docs/trace-format.md) · [Local API](docs/api.md)
+- [Benchmarks and overhead](docs/benchmarks.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 
-[Apache License 2.0](LICENSE)
+PyForix is licensed under the [Apache License 2.0](LICENSE).
