@@ -34,6 +34,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/Dakshmulundkar/Pyforix"
+Documentation = "https://github.com/Dakshmulundkar/Pyforix#quickstart"
 Issues = "https://github.com/Dakshmulundkar/Pyforix/issues"
 
 [project.scripts]
@@ -59,11 +60,19 @@ dev = [
     "types-psutil>=7.2.2.20261223",
 ]
 
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/pyforix/__init__.py" }]
+
 [tool.hatch.version]
 path = "src/pyforix/__init__.py"
 
 [tool.hatch.build]
-artifacts = ["src/pyforix/api/static/index.html", "src/pyforix/api/static/assets/*.js", "src/pyforix/api/static/assets/*.css"]
+artifacts = [
+    "src/pyforix/api/static/index.html",
+    "src/pyforix/api/static/THIRD_PARTY_LICENSES.md",
+    "src/pyforix/api/static/assets/*.js",
+    "src/pyforix/api/static/assets/*.css",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pyforix"]

@@ -1,7 +1,9 @@
 """Check local distributions and curated demo assets. Never upload anything."""
 
+import argparse
 import hashlib
 import json
+import re
 import tarfile
 import zipfile
 from email.parser import BytesParser
@@ -10,8 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def verify() -> list[Path]:
-    dist = ROOT / "dist"
+def verify(dist: Path = ROOT / "dist") -> list[Path]:
     wheels = list(dist.glob("pyforix-*.whl"))
     archives = list(dist.glob("pyforix-*.tar.gz"))
     if len(wheels) != 1 or len(archives) != 1:
@@ -24,6 +25,7 @@ def verify() -> list[Path]:
         expected = {
             "pyforix/py.typed",
             "pyforix/api/static/index.html",
+            "pyforix/api/static/THIRD_PARTY_LICENSES.md",
             "pyforix/query/grammar.lark",
             "pyforix/integrations/pytest_plugin.py",
         }
@@ -47,6 +49,18 @@ def verify() -> list[Path]:
         metadata = BytesParser().parsebytes(
             wheel.read(next(n for n in names if n.endswith(".dist-info/METADATA")))
         )
+        version = metadata["Version"]
+        if metadata["Name"] != "pyforix" or not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
+            raise ValueError("Expected a final PyForix release version")
+        if (
+            wheels[0].name != f"pyforix-{version}-py3-none-any.whl"
+            or archives[0].name != f"pyforix-{version}.tar.gz"
+        ):
+            raise ValueError("Distribution versions disagree")
+        if metadata["License-Expression"] != "Apache-2.0" or not any(
+            n.endswith(".dist-info/licenses/LICENSE") for n in names
+        ):
+            raise ValueError("Missing Apache license")
         if "Repository, https://github.com/Dakshmulundkar/Pyforix" not in metadata.get_all(
             "Project-URL", []
         ):
@@ -115,10 +129,13 @@ def verify() -> list[Path]:
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Release verification requires Python assertions")
-    files = verify()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dist", type=Path, default=ROOT / "dist")
+    dist = parser.parse_args().dist.resolve()
+    files = verify(dist)
     lines = [
         hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.relative_to(ROOT).as_posix()
         for p in files
     ]
-    (ROOT / "dist/SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode("ascii"))
-    print(f"Verified {len(files)} local files. Checksums saved in dist/SHA256SUMS.")
+    (dist / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode("ascii"))
+    print(f"Verified {len(files)} local files. Checksums saved in {dist / 'SHA256SUMS'}.")

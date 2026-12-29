@@ -8,6 +8,10 @@ export default defineConfig({
     ],
   },
   plugins: [tailwindcss()],
-  build: { outDir: "../src/pyforix/api/static", emptyOutDir: true },
+  build: {
+    outDir: "../src/pyforix/api/static",
+    emptyOutDir: true,
+    license: { fileName: "THIRD_PARTY_LICENSES.md" },
+  },
   test: { include: ["src/**/*.test.ts"] },
 });

@@ -4,24 +4,24 @@
 
 <p align="center">
   <a href="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml"><img src="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml/badge.svg?branch=main" alt="CI checks on main"></a>
-  <a href="#installation"><img src="https://img.shields.io/badge/CPython-3.12%20%7C%203.13-3776AB?logo=python&amp;logoColor=white" alt="CPython 3.12 and 3.13"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/status-alpha-D97706" alt="Development status: alpha"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-087F73" alt="Apache License 2.0"></a>
+  <a href="https://github.com/Dakshmulundkar/Pyforix#installation"><img src="https://img.shields.io/badge/CPython-3.12%20%7C%203.13-3776AB?logo=python&amp;logoColor=white" alt="CPython 3.12 and 3.13"></a>
+  <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/status-alpha-D97706" alt="Development status: alpha"></a>
+  <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-087F73" alt="Apache License 2.0"></a>
 </p>
 
 <p align="center">
-  <a href="#installation">Installation</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="docs/cli.md">CLI</a> ·
-  <a href="docs/sdk.md">Python SDK</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="https://github.com/Dakshmulundkar/Pyforix#installation">Installation</a> ·
+  <a href="https://github.com/Dakshmulundkar/Pyforix#quickstart">Quickstart</a> ·
+  <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/cli.md">CLI</a> ·
+  <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/sdk.md">Python SDK</a> ·
+  <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/CONTRIBUTING.md">Contributing</a>
 </p>
 
 PyForix records a Python program so you can step backward from a failure, follow a variable through earlier calls, and compare two runs side by side. Recordings stay in local SQLite databases. The dashboard works offline.
 
 **Why did a withdrawal of 2,000 leave only 6,000 in a 10,000 account?** At event 9, the balance is already 8,000. The highlighted line is about to subtract the same amount again.
 
-![PyForix Explorer showing the second deduction in buggy.py, the call stack, and the history of balance at event 9](docs/images/explorer.png)
+![PyForix Explorer showing the second deduction in buggy.py, the call stack, and the history of balance at event 9](https://raw.githubusercontent.com/Dakshmulundkar/Pyforix/main/docs/images/explorer.png)
 
 ## Features
 
@@ -36,25 +36,35 @@ PyForix records a Python program so you can step backward from a failure, follow
 
 ## Installation
 
-PyForix is in **alpha** and has no public PyPI release yet. To try the examples, start with an activated **CPython 3.12 or 3.13** virtual environment and **Node.js 24** with npm.
+PyForix is **alpha** software for **CPython 3.12 and 3.13**. In an activated virtual environment, install the published package with the following commands.
+
+```sh
+python -m pip install pyforix
+pyforix --version
+```
+
+The wheel includes the offline dashboard and pytest plugin. No separate database server or Node.js installation is needed to run it.
+
+To follow the banking walkthrough, clone the repository and enter its root directory.
 
 ```sh
 git clone https://github.com/Dakshmulundkar/Pyforix.git
 cd Pyforix
+```
+
+For a source installation, build the dashboard with Node.js 24 and npm before installing from the checkout.
+
+```sh
 npm --prefix dashboard ci
 npm --prefix dashboard run build
 python -m pip install .
-pyforix --version
 ```
 
-The dashboard build runs once before packaging. If you already have a development wheel, install it directly with `python -m pip install ./pyforix-0.1.0.dev0-py3-none-any.whl`. The wheel includes the dashboard and pytest plugin. Running PyForix requires no Node.js or separate database server.
-
-> [!WARNING]
-> Record only trusted programs. Local variables can contain credentials and personal data. Keep recordings private and review [the security guidance](SECURITY.md) before sharing any output.
+> **Privacy** — Record only trusted programs. Local variables can contain credentials and personal data. Keep recordings private and review [the security guidance](https://github.com/Dakshmulundkar/Pyforix/blob/main/SECURITY.md) before sharing any output.
 
 ## Quickstart
 
-From the repository root, record the [fixed withdrawal](examples/banking/fixed.py) as your baseline and then the [buggy version](examples/banking/buggy.py).
+From the repository root, record the [fixed withdrawal](https://github.com/Dakshmulundkar/Pyforix/blob/main/examples/banking/fixed.py) as your baseline and then the [buggy version](https://github.com/Dakshmulundkar/Pyforix/blob/main/examples/banking/buggy.py).
 
 To see the source panel shown above, first review the example files and enable masked source capture in `pyforix.toml` at the repository root. This is optional and applies to new recordings.
 
@@ -80,7 +90,7 @@ The browser opens through a one-time launcher. The server listens on loopback an
 2. Step back into `withdraw` and select `balance`. Under **Binding history**, move between events 9 and 10 to see the change from 8,000 to 6,000.
 3. Open **Compare** and choose the successful recording under **Compare with**. Follow the event links to inspect each run.
 
-![Side-by-side comparison of the balance in the fixed and buggy withdrawal recordings](docs/images/comparison.png)
+![Side-by-side comparison of the balance in the fixed and buggy withdrawal recordings](https://raw.githubusercontent.com/Dakshmulundkar/Pyforix/main/docs/images/comparison.png)
 
 A line event shows values **before** that line executes. Replay reads recorded observations and cannot undo external side effects. A comparison points to a difference worth investigating, and the source shows why it happened.
 
@@ -124,10 +134,10 @@ print(withdraw(10_000, 2_000))
 
 ## Documentation
 
-- [CLI reference](docs/cli.md) · [Python SDK](docs/sdk.md) · [Configuration example](pyforix.example.toml)
-- [Architecture](docs/architecture.md) · [Recording format](docs/trace-format.md) · [Local API](docs/api.md)
-- [Benchmarks and overhead](docs/benchmarks.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+- [CLI reference](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/cli.md) · [Python SDK](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/sdk.md) · [Configuration example](https://github.com/Dakshmulundkar/Pyforix/blob/main/pyforix.example.toml)
+- [Architecture](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/architecture.md) · [Recording format](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/trace-format.md) · [Local API](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/api.md)
+- [Benchmarks and overhead](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/benchmarks.md) · [Security](https://github.com/Dakshmulundkar/Pyforix/blob/main/SECURITY.md) · [Contributing](https://github.com/Dakshmulundkar/Pyforix/blob/main/CONTRIBUTING.md)
 
 ## License
 
-PyForix is licensed under the [Apache License 2.0](LICENSE).
+PyForix is licensed under the [Apache License 2.0](https://github.com/Dakshmulundkar/Pyforix/blob/main/LICENSE).

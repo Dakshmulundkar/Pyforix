@@ -3,16 +3,20 @@
 ```python
 from pyforix import Recorder, trace
 
+
 def total(amount):
     return amount + 1
+
 
 with Recorder(root=".", mode="standard", include=["*.py"]) as recording:
     total(10)
 print(recording.session_id)
 
+
 @trace
 def count(values):
     return len(values)
+
 
 with Recorder(capture_variables=True, memory_profiling=True) as recording:
     count([1, 2, 3])
@@ -36,9 +40,11 @@ Use `pyforix analyze SESSION` and `pyforix compare BASELINE CANDIDATE`. The comp
 ```python
 from pyforix import Recorder, invariant
 
+
 @invariant(name="nonnegative")
 def valid(balance):
     return balance >= 0
+
 
 with Recorder(memory=True, sample_interval=50) as rec:
     rec.check(valid, -1)
