@@ -28,7 +28,9 @@ def experiment(node: str, runs: int = 10, timeout: int = 60) -> dict[str, Any]:
     attempts: list[dict[str, Any]] = []
     for i in range(runs):
         with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "results"
+            # Expand Windows short names before pytest and the reader share this root.
+            root = Path(tmp).resolve(strict=True)
+            output = root / "results"
             seed = str(i + 1)
             command = [
                 sys.executable,
@@ -41,7 +43,7 @@ def experiment(node: str, runs: int = 10, timeout: int = 60) -> dict[str, Any]:
                 "--pyforix-output",
                 str(output),
                 "--basetemp",
-                str(Path(tmp) / "pytest"),
+                str(root / "pytest"),
                 node,
             ]
             try:

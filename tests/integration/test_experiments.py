@@ -1,6 +1,8 @@
 import asyncio
 import sys
+import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 from pyforix import Recorder
@@ -135,6 +137,26 @@ def test_experiment(monkeypatch, tmp_path):
     assert data["counts"]["passed"] == data["counts"]["failed"] == 1
     assert data["clusters"][0]["failed_attempts"] == [2]
     assert experiment("test_order.py::test_slow", 1, 1)["attempts"][0]["outcome"] == "timeout"
+
+
+def test_experiment_accepts_noncanonical_temp_root(monkeypatch, tmp_path):
+    # Model Windows short paths even on volumes with 8.3 aliases disabled.
+    @contextmanager
+    def aliased_temp():
+        with original() as directory:
+            child = Path(directory) / "child"
+            child.mkdir()
+            yield str(child / "..")
+
+    original = tempfile.TemporaryDirectory
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", aliased_temp)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYFORIX_HOME", str(tmp_path / "data"))
+    (tmp_path / "test_sample.py").write_text("def test_ok(): pass\n")
+    attempt = experiment("test_sample.py::test_ok", runs=1)["attempts"][0]
+    assert attempt["outcome"] == "passed"
+    with reader(folder_for(attempt["session"])) as db:
+        assert db.execute("SELECT status FROM sessions").fetchone()[0] == "completed"
 
 
 def test_trigger(monkeypatch, tmp_path):
