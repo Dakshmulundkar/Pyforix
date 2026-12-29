@@ -4,7 +4,7 @@ Read the [architecture](docs/architecture.md) and [security guidance](SECURITY.m
 
 ## Windows contributor setup
 
-Use PowerShell with uv on PATH in the project folder. These optional settings keep Python, dependencies and recordings in the checkout.
+Use PowerShell with uv 0.14.0 on PATH in the project folder. These optional settings keep Python, dependencies and recordings in the checkout.
 
 ```powershell
 $env:UV_CACHE_DIR="$PWD\.uv-cache"
@@ -21,7 +21,7 @@ The buggy example intentionally raises AssertionError and exits with status 1. R
 
 ## Local verification
 
-From the repository root in PowerShell, run the following with Python 3.12 and repeat with 3.13. Check each exit code before continuing. Build the dashboard before packaging so the wheel includes current offline assets.
+From the repository root in PowerShell, run the following with Python 3.12 and repeat with 3.13 and 3.14. Check each exit code before continuing. Build the dashboard before packaging so the wheel includes current offline assets.
 
 ```powershell
 uv sync --locked --python 3.12 --group dev

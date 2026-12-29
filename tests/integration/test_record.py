@@ -78,6 +78,28 @@ def test_withdraw(tmp_path, filename, expected, code):
     )
 
 
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="PEP 649 deferred annotations")
+def test_recording_preserves_deferred_annotations(tmp_path):
+    target = tmp_path / "deferred.py"
+    target.write_text(
+        "def annotation():\n"
+        "    raise RuntimeError('annotation evaluated during recording')\n"
+        "def withdraw(balance: annotation()):\n"
+        "    balance -= 20\n"
+        "    return balance\n"
+        "assert withdraw(100) == 80\n",
+        encoding="utf-8",
+    )
+    run, rows = record(tmp_path, target)
+    assert run.returncode == 0, run.stderr
+    assert not any(row.get("function") == "annotation" for row in rows)
+    assert [
+        row["locals"]["balance"]["value"]
+        for row in rows
+        if row.get("function") == "withdraw" and row["phase"] == "before_line"
+    ] == [100, 80]
+
+
 def test_divide(tmp_path):
     run, rows = record(tmp_path, EXAMPLES / "exception/divide.py")
     assert run.returncode == 1 and "ZeroDivisionError" in run.stderr

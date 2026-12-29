@@ -10,7 +10,7 @@ The sessions row carries UTC timestamps, outcome and capture reason. SESSION_END
 
 ## Boundaries
 
-- CPython 3.12/3.13 synchronous scripts and modules. New Python threads can be traced with --threads. Existing threads, subprocesses and native internals remain outside capture. Generator/coroutine segments carry unsupported_suspension and may have separate IDs. Concurrent writes can produce inconsistent observations.
+- CPython 3.12/3.13/3.14 synchronous scripts and modules. New Python threads can be traced with --threads. Existing threads, subprocesses and native internals remain outside capture. Generator/coroutine segments carry unsupported_suspension and may have separate IDs. Concurrent writes can produce inconsistent observations.
 - Child inherits streams. PyForix adds a warning/session ID to stderr. Uncaught errors include bootstrap frames. runpy, preloaded imports, -P, sys.orig_argv, stack depth, timing, shutdown and signal behavior can differ from direct Python. The CLI maps negative subprocess codes to 128 plus signal. Existing trace/profile hooks cause refusal. Hard exit and crashes can lose buffered events.
 - Source text is opt-in and sanitized. The hash identifies only this stored view. Exception propagation correlation is deferred.
 - Do not assume secret detection across aliases, arbitrary string contents, identifiers, file paths or values derived from arguments/environment. Target stdout and stderr can themselves disclose data. Private POSIX modes requested where supported. Windows relies on directory ACLs.

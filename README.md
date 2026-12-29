@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml"><img src="https://github.com/Dakshmulundkar/Pyforix/actions/workflows/checks.yml/badge.svg?branch=main" alt="CI checks on main"></a>
-  <a href="https://github.com/Dakshmulundkar/Pyforix#installation"><img src="https://img.shields.io/badge/CPython-3.12%20%7C%203.13-3776AB?logo=python&amp;logoColor=white" alt="CPython 3.12 and 3.13"></a>
+  <a href="https://pypi.org/project/pyforix/"><img src="https://img.shields.io/pypi/v/pyforix" alt="Latest PyPI release"></a>
+  <a href="https://pypi.org/project/pyforix/"><img src="https://img.shields.io/pypi/pyversions/pyforix" alt="Python versions supported by the latest PyPI release"></a>
   <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/status-alpha-D97706" alt="Development status: alpha"></a>
   <a href="https://github.com/Dakshmulundkar/Pyforix/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-087F73" alt="Apache License 2.0"></a>
 </p>
@@ -36,10 +37,10 @@ PyForix records a Python program so you can step backward from a failure, follow
 
 ## Installation
 
-PyForix is **alpha** software for **CPython 3.12 and 3.13**. In an activated virtual environment, install the published package with the following commands.
+PyForix is **alpha** software for **CPython 3.12, 3.13 and 3.14**. Python 3.14 requires PyForix 0.1.1 or later. In an activated virtual environment, install the published package with the following commands.
 
 ```sh
-python -m pip install pyforix
+python -m pip install --upgrade pyforix
 pyforix --version
 ```
 
