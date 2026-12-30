@@ -45,8 +45,7 @@ Pass an alert policy to the monitor to receive failure and optional latency noti
 ```python
 from pyforix.integrations.alerts import Alerts
 
-policy = Alerts(lambda event: print(event.reason, event.fingerprint),
-                cooldown=60, slow_ms=750)
+policy = Alerts(lambda event: print(event.reason, event.fingerprint), cooldown=60, slow_ms=750)
 monitor = Monitor(".", sample_rate=0.01, alerts=policy)
 ```
 

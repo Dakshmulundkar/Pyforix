@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 import tempfile
 import threading
@@ -152,7 +153,14 @@ def test_experiment_accepts_noncanonical_temp_root(monkeypatch, tmp_path):
     monkeypatch.setattr(tempfile, "TemporaryDirectory", aliased_temp)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PYFORIX_HOME", str(tmp_path / "data"))
-    (tmp_path / "test_sample.py").write_text("def test_ok(): pass\n")
+    # With a venv launcher in between, pytest could survive the launcher's timeout.
+    (tmp_path / "test_sample.py").write_text(
+        "import os, sys\n"
+        "def test_ok():\n"
+        f"    assert os.getppid() == {os.getpid()}\n"
+        f"    assert sys.prefix == {sys.prefix!r}\n",
+        encoding="utf-8",
+    )
     attempt = experiment("test_sample.py::test_ok", runs=1)["attempts"][0]
     assert attempt["outcome"] == "passed"
     with reader(folder_for(attempt["session"])) as db:

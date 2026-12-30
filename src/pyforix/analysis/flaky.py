@@ -26,6 +26,13 @@ def experiment(node: str, runs: int = 10, timeout: int = 60) -> dict[str, Any]:
     ):
         raise ValueError("choose one local pytest node")
     attempts: list[dict[str, Any]] = []
+    python = sys.executable
+    env = {**os.environ, "PYTEST_ADDOPTS": ""}
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        # Like multiprocessing on Windows, bypass the venv redirector. A timeout
+        # must kill the interpreter holding SQLite open, not just its launcher.
+        python = getattr(sys, "_base_executable", None) or sys.executable
+        env["__PYVENV_LAUNCHER__"] = sys.executable
     for i in range(runs):
         with tempfile.TemporaryDirectory() as tmp:
             # Expand Windows short names before pytest and the reader share this root.
@@ -33,7 +40,7 @@ def experiment(node: str, runs: int = 10, timeout: int = 60) -> dict[str, Any]:
             output = root / "results"
             seed = str(i + 1)
             command = [
-                sys.executable,
+                python,
                 "-m",
                 "pytest",
                 "-q",
@@ -53,7 +60,7 @@ def experiment(node: str, runs: int = 10, timeout: int = 60) -> dict[str, Any]:
                     check=False,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    env={**os.environ, "PYTHONHASHSEED": seed, "PYTEST_ADDOPTS": ""},
+                    env={**env, "PYTHONHASHSEED": seed},
                 )
             except subprocess.TimeoutExpired:
                 attempts.append({"attempt": i + 1, "seed": seed, "outcome": "timeout"})
