@@ -34,17 +34,25 @@ PyForix records a Python program so you can step backward from a failure, follow
 | Investigate flaky tests | Keep failed pytest recordings or repeat a test with different hash seeds. |
 | Profile a run | Explore call durations, process memory samples, and Python allocation peaks. |
 | Limit recording size | Use flight recorder mode to retain a rolling window of recent events. |
+| Investigate a cause | Follow possible inputs to an assignment or play to a historical breakpoint such as `variable = "balance" AND value < 8000`. |
+| Triage across runs | Group exceptions and search by function, release, Git revision or OpenTelemetry trace ID. |
+| Detect slowdowns | Check matched calls for increases of at least 20% and 1 ms, then repeat the measurement. |
+| Sample web requests | Use the [experimental request adapters](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/sdk.md#request-recording) for FastAPI, Flask and Django. |
 
 ## Installation
 
 PyForix is **alpha** software for **CPython 3.12, 3.13 and 3.14**. Python 3.14 requires PyForix 0.1.1 or later. In an activated virtual environment, install the published package with the following commands.
 
 ```sh
-python -m pip install --upgrade pyforix
+python -m pip install --upgrade "pyforix[all]"
 pyforix --version
 ```
 
-The wheel includes the offline dashboard and pytest plugin. No separate database server or Node.js installation is needed to run it.
+Starting with 0.1.2, `python -m pip install pyforix` installs the recorder, SDK, replay, comparison and query tools. Choose `pyforix[web]` for the offline dashboard, `pyforix[profiling]` for memory samples, or `pyforix[pytest]` for pytest and flaky runs. The walkthrough uses `pyforix[all]`. No separate database server or Node.js installation is needed to run it.
+
+For isolated CLI use, run `pipx install "pyforix[all]"`. The recorder runs scripts in its own environment. Install PyForix alongside your project dependencies for application debugging and pytest.
+
+The dashboard uses FastAPI below 0.142 to preserve older OpenTelemetry SDK pins. If your project needs newer FastAPI, record with core PyForix and open the same recordings with a separate dashboard environment. Check existing dependency conflicts with `python -m pip check`.
 
 To follow the banking walkthrough, clone the repository and enter its root directory.
 
@@ -58,7 +66,7 @@ For a source installation, build the dashboard with Node.js 24 and npm before in
 ```sh
 npm --prefix dashboard ci
 npm --prefix dashboard run build
-python -m pip install .
+python -m pip install ".[all]"
 ```
 
 > **Privacy** — Record only trusted programs. Local variables can contain credentials and personal data. Keep recordings private and review [the security guidance](https://github.com/Dakshmulundkar/Pyforix/blob/main/SECURITY.md) before sharing any output.

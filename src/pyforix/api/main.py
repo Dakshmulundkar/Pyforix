@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pyforix import __version__
 from pyforix.replay.engine import Replay
-from pyforix.storage.catalog import annotate, delete, folder_for, sessions, summary
+from pyforix.storage.catalog import annotate, delete, folder_for, search_sessions, summary
 from pyforix.storage.database import reader
 from pyforix.storage.portable import MAX_BYTES, export_json, import_json
 from pyforix.storage.repository import StateUnavailable
@@ -50,6 +50,13 @@ class Annotation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str = Field(max_length=80)
     notes: str = Field(default="", max_length=2000)
+
+
+class Breakpoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    condition: str = Field(min_length=1, max_length=950)
+    seq: int = Field(ge=0, le=2**31)
+    reverse: bool = False
 
 
 def create_app(port: int, key: str) -> FastAPI:
@@ -133,10 +140,49 @@ def create_app(port: int, key: str) -> FastAPI:
 
     @api.get("/sessions")
     def listing(
-        cursor: Cursor = 0, limit: Limit = 100, status: str | None = None
+        cursor: Cursor = 0,
+        limit: Limit = 100,
+        status: str | None = None,
+        search: Annotated[str, Query(max_length=256)] = "",
     ) -> dict[str, Any]:
-        rows = [row for row in sessions() if not status or row["status"] == status]
+        rows = search_sessions(search, status)
         return page(rows[cursor : cursor + limit + 1], cursor, limit)
+
+    @api.get("/issues")
+    def issues(cursor: Cursor = 0, limit: Limit = 100) -> dict[str, Any]:
+        from pyforix.analysis.investigate import groups
+
+        rows = groups(search_sessions())
+        return page(
+            [
+                {**row, "count": len(row["sessions"]), "sessions": row["sessions"][:20]}
+                for row in rows[cursor : cursor + limit + 1]
+            ],
+            cursor,
+            limit,
+        )
+
+    @api.get("/sessions/{sid}/origins")
+    def origins(
+        sid: UUID,
+        frame: Annotated[str, Query(max_length=128)],
+        name: Annotated[str, Query(max_length=256)],
+        seq: Cursor,
+    ) -> list[dict[str, Any]]:
+        from pyforix.analysis.investigate import lineage
+
+        return lineage(folder_for(sid), frame, name, seq)
+
+    @api.post("/sessions/{sid}/breakpoint")
+    def breakpoint_hit(sid: UUID, body: Breakpoint) -> dict[str, Any]:
+        from pyforix.query.executor import query_page
+
+        return query_page(
+            folder_for(sid),
+            "FIND EVENTS WHERE " + body.condition,
+            pivot=body.seq,
+            reverse=body.reverse,
+        )
 
     @api.get("/sessions/{sid}")
     def session(sid: UUID) -> dict[str, Any]:
@@ -160,9 +206,9 @@ def create_app(port: int, key: str) -> FastAPI:
             info["source_count"], info["saved_sources"] = db.execute(
                 "SELECT count(*),count(content_text) FROM sources"
             ).fetchone()
-            info["observations"] = db.execute(
-                "SELECT count(*) FROM events WHERE frame_id IS NOT NULL"
-            ).fetchone()[0]
+            info["observations"], info["last_observation_seq"] = db.execute(
+                "SELECT count(*), max(seq) FROM events WHERE frame_id IS NOT NULL"
+            ).fetchone()
         return info
 
     @api.patch("/sessions/{sid}")
@@ -186,6 +232,7 @@ def create_app(port: int, key: str) -> FastAPI:
         sid: UUID,
         cursor: Cursor = 0,
         limit: Limit = 100,
+        from_seq: Annotated[int, Query(ge=1, le=2**31)] | None = None,
         frame_id: str | None = None,
         event_type: str | None = None,
         source_id: int | None = None,
@@ -194,8 +241,13 @@ def create_app(port: int, key: str) -> FastAPI:
         task_id: str | None = None,
         test: str | None = None,
     ) -> dict[str, Any]:
-        params = []
+        params: list[int | str] = []
         clauses = []
+        # Timeline seeks can start at the primary key instead of joining and
+        # skipping every earlier event. The cursor stays relative to the filter.
+        if from_seq is not None:
+            clauses.append("e.seq>=?")
+            params.append(from_seq)
         for field, value in (
             ("frame_id", frame_id),
             ("event_type", event_type),

@@ -30,7 +30,12 @@ def snapshot() -> tracemalloc.Snapshot | None:
 
 class Sampler:
     def __init__(self) -> None:
-        from psutil import Process
+        try:
+            from psutil import Process
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                'Memory profiling requires python -m pip install "pyforix[profiling]"'
+            ) from exc
 
         self.process = Process()
         self.owns = not tracemalloc.is_tracing()

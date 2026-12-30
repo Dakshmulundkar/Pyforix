@@ -1,6 +1,6 @@
 """Local execution forensics."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 from pyforix.analysis.invariants import invariant
 from pyforix.config import RecordingConfig

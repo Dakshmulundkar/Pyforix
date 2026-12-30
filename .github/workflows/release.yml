@@ -1,0 +1,47 @@
+name: Approved package release
+on:
+  workflow_dispatch:
+    inputs:
+      destination:
+        description: Choose the index for this release
+        type: choice
+        options: [testpypi, pypi]
+        required: true
+      version:
+        description: Exact version to authorize
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.destination }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Dakshmulundkar/Pyforix'
+    uses: ./.github/workflows/checks.yml
+  publish:
+    needs: checks
+    if: inputs.destination == 'testpypi' || inputs.destination == 'pypi'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.destination }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: distributions
+          path: dist
+      - name: Verify approved version and both hashes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mv dist/SHA256SUMS SHA256SUMS
+          test "$(find dist -mindepth 1 | wc -l)" -eq 2
+          sha256sum "dist/pyforix-$VERSION-py3-none-any.whl" "dist/pyforix-$VERSION.tar.gz" > actual
+          diff -u <(head -n 2 SHA256SUMS) actual
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          repository-url: ${{ inputs.destination == 'pypi' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}
+          attestations: true

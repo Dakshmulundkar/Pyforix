@@ -33,9 +33,20 @@ def folder_for(key: str | UUID) -> Path:
     return session_root() / str(UUID(str(key)))
 
 
-def summary(folder: Path) -> dict[str, Any]:
+def summary(folder: Path, *, include_source: bool = False) -> dict[str, Any]:
     with reader(folder) as db:
-        result = dict(db.execute("SELECT * FROM sessions").fetchone())
+        sql = "SELECT * FROM sessions"
+        if include_source:
+            sql = """SELECT sessions.*,
+                (SELECT relative_path FROM sources ORDER BY id LIMIT 1) AS first_source
+                FROM sessions"""
+        result = dict(db.execute(sql).fetchone())
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='build_context'").fetchone():
+            result["context"] = dict(db.execute("SELECT name,value FROM build_context LIMIT 4"))
+        if include_source:
+            from pyforix.analysis.investigate import signature
+
+            result["issue"] = signature(db)
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='annotation'").fetchone():
             row = db.execute("SELECT display_name,notes FROM annotation").fetchone()
             if row:
@@ -43,14 +54,42 @@ def summary(folder: Path) -> dict[str, Any]:
         return result
 
 
-def sessions() -> list[dict[str, Any]]:
+def sessions(*, include_source: bool = False) -> list[dict[str, Any]]:
     rows = []
     for path in session_root().glob("*/" + DATABASE):
         try:
-            rows.append(summary(path.parent))
+            rows.append(summary(path.parent, include_source=include_source))
         except (sqlite3.Error, ValueError, OSError):
             continue
     return sorted(rows, key=lambda row: row["created_at"], reverse=True)
+
+
+def search_sessions(text: str = "", status: str | None = None) -> list[dict[str, Any]]:
+    term = text.strip().casefold()
+    return [
+        row
+        for row in sessions(include_source=True)
+        if (not status or row["status"] == status)
+        and any(
+            term in str(value).casefold()
+            for value in (
+                *(
+                    row.get(k)
+                    for k in (
+                        "id",
+                        "first_source",
+                        "target_display",
+                        "display_name",
+                        "notes",
+                        "status",
+                    )
+                    if row.get(k)
+                ),
+                *row.get("context", {}).values(),
+                *(row.get("issue") or {}).values(),
+            )
+        )
+    ]
 
 
 def delete(key: str | UUID) -> None:

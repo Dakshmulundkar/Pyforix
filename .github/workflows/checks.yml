@@ -1,5 +1,5 @@
 name: checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,10 @@ jobs:
         python: ["3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.14.0"
       - run: uv sync --locked --group dev --python ${{ matrix.python }}
@@ -26,13 +26,13 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.14.0"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.13.1"
       - run: uv sync --locked --group dev
@@ -53,10 +53,43 @@ jobs:
       - run: |
           uv build
           uv venv .wheel-test
-          uv export --locked --no-dev --no-emit-project -o .wheel-test/deps.txt
+          uv export --locked --all-extras --no-dev --no-emit-project -o .wheel-test/deps.txt
           uv pip install --python .wheel-test/bin/python -r .wheel-test/deps.txt dist/*.whl
       - run: .wheel-test/bin/pyforix record examples/banking/fixed.py
       - run: .wheel-test/bin/python scripts/concurrency_check.py
       - run: .wheel-test/bin/python scripts/installed_workflow.py
       - run: .wheel-test/bin/python -c "from pyforix.api.main import STATIC; assert (STATIC / 'index.html').is_file()"
       - run: uv run --locked python scripts/verify_release.py
+      - name: Check base installation and audit the complete dependency set
+        run: |
+          uv venv --python 3.12 .venv-core
+          uv pip install --python .venv-core/bin/python dist/*.whl
+          uv pip check --python .venv-core/bin/python
+          .venv-core/bin/python scripts/check_core.py
+          uvx --from twine==7.0.0 twine check --strict dist/*.whl dist/*.tar.gz
+          uvx pip-audit==2.10.1 --no-deps --disable-pip -r .wheel-test/deps.txt
+      - name: Install the wheel alongside an existing OpenTelemetry SDK
+        run: |
+          uv venv --python 3.14 --seed .venv-otel
+          .venv-otel/bin/python -m pip install opentelemetry-sdk==1.40.0
+          # Separate calls reproduce pip's behavior in an existing environment.
+          wheel=$(echo dist/*.whl)
+          .venv-otel/bin/python -m pip install "${wheel}[all]"
+          .venv-otel/bin/python -m pip check
+          .venv-otel/bin/python -c "from importlib.metadata import version; assert version('opentelemetry-api') == version('opentelemetry-sdk') == '1.40.0'"
+          .venv-otel/bin/python scripts/installed_workflow.py
+      - name: Test optional framework adapters against the installed wheel
+        run: |
+          uv pip install --python .venv-otel/bin/python "flask>=3,<4" "django>=5,<7" "httpx>=0.27,<1"
+          .venv-otel/bin/python scripts/check_adapters.py
+      - name: Retain only verified release files
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

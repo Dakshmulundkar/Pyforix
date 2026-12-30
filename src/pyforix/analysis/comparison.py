@@ -213,6 +213,8 @@ def compare(baseline: Path, candidate: Path, *, test: str | None = None) -> Item
             ),
             None,
         )
+    if relevant is None and failure is None:
+        relevant = next((r for r in changes if r["baseline"] and r["kind"] == "changed"), None)
     performance = []
     if not incompatible:
         for path, (seq, duration) in b["durations"].items():
@@ -232,6 +234,13 @@ def compare(baseline: Path, candidate: Path, *, test: str | None = None) -> Item
         performance.sort(key=lambda x: x["delta_ns"], reverse=True)
     return {
         "timing_changes": performance[:50],
+        "performance_regressions": [
+            row
+            for row in performance
+            if row["baseline_ns"] > 0
+            and row["delta_ns"] >= 1_000_000
+            and row["delta_ns"] * 5 >= row["baseline_ns"]
+        ][:50],
         "memory_peaks": {}
         if incompatible or not a["peaks"] or not b["peaks"]
         else {"baseline": a["peaks"], "candidate": b["peaks"]},

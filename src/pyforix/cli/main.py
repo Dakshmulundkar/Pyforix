@@ -2,6 +2,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -17,6 +18,12 @@ from pyforix.storage.database import recover
 from pyforix.storage.portable import MAX_BYTES, export_json, import_json
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+
+
+def require_extra(extra: str, *modules: str) -> None:
+    if any(find_spec(module) is None for module in modules):
+        typer.echo(f'Install this feature with python -m pip install "pyforix[{extra}]"', err=True)
+        raise typer.Exit(1)
 
 
 @app.callback(invoke_without_command=True)
@@ -41,6 +48,8 @@ def record(
     max_events: int | None = typer.Option(None, min=1, max=1_000_000),
 ) -> None:
     """Run a trusted script or --module NAME. Pass program arguments after --."""
+    if memory:
+        require_extra("profiling", "psutil")
     if module:
         if not all(p.isidentifier() for p in target.split(".")):
             raise typer.BadParameter("expected dotted module name")
@@ -114,6 +123,49 @@ def show(session_id: UUID) -> None:
         typer.echo(json.dumps(summary(folder_for(session_id))))
 
 
+@manage.command("search")
+def search_all(text: str = "", grouped: bool = False) -> None:
+    """Find sessions across the catalog or group their latest exceptions."""
+    from pyforix.analysis.investigate import groups
+    from pyforix.storage.catalog import search_sessions
+
+    with operation():
+        rows = search_sessions(text)
+        typer.echo(json.dumps(groups(rows) if grouped else rows))
+
+
+@manage.command("prune")
+def retention(
+    days: int | None = None, keep: int | None = None, apply: bool = typer.Option(False, "--apply")
+) -> None:
+    """Preview closed recordings exceeding either limit. Only --apply deletes."""
+    from pyforix.storage.retention import prune
+
+    with operation():
+        typer.echo(json.dumps(prune(days=days, keep=keep, apply=apply)))
+
+
+@app.command("origin")
+def origin(session_id: UUID, frame: str, name: str, seq: int) -> None:
+    """Inspect possible input bindings at a recorded event."""
+    from pyforix.analysis.investigate import lineage
+
+    with operation():
+        typer.echo(json.dumps(lineage(folder_for(session_id), frame, name, seq)))
+
+
+@app.command("breakpoint")
+def seek_condition(session_id: UUID, condition: str, seq: int = 0, reverse: bool = False) -> None:
+    """Find the next or previous matching historical event."""
+    from pyforix.query.executor import query_page
+
+    with operation():
+        result = query_page(
+            folder_for(session_id), "FIND EVENTS WHERE " + condition, pivot=seq, reverse=reverse
+        )
+        typer.echo(json.dumps(result["items"]))
+
+
 @manage.command("delete")
 def remove(session_id: UUID, yes: bool = False) -> None:
     if not yes:
@@ -172,6 +224,7 @@ def dashboard(
     host: str = "127.0.0.1",
 ) -> None:
     """Start the authenticated loopback dashboard."""
+    require_extra("web", "fastapi", "pydantic", "uvicorn")
     from pyforix.api.server import serve
 
     if host != "127.0.0.1":
@@ -232,6 +285,7 @@ def metric_report(session_id: UUID) -> None:
 @app.command("flaky")
 def flaky(node: str, runs: int = 10, timeout: int = 60) -> None:
     """Repeat one explicitly selected local pytest node. Side effects repeat too."""
+    require_extra("pytest", "pytest")
     from pyforix.analysis.flaky import experiment
 
     typer.echo("Repeated local execution may repeat external side effects.", err=True)

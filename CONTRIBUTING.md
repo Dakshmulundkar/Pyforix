@@ -1,5 +1,7 @@
 # Contributing
 
+The [release checklist](docs/releasing.md) covers build verification, optional dependencies, TestPyPI and production approval.
+
 Read the [architecture](docs/architecture.md) and [security guidance](SECURITY.md). Run the CI checks before submitting. Add a regression test for each change. Keep fixtures synthetic and record them with the actual engine. Never commit recordings, generated demo data or private configuration.
 
 ## Windows contributor setup
@@ -42,7 +44,7 @@ uv build
 
 Review the generated checksums against the files you intend to use. The verifier writes a new manifest, so retain earlier checksums separately when comparing builds.
 
-For the plain installation check, use a fresh virtual environment with pip and install the local wheel without extras. Run `python scripts/installed_workflow.py` with that interpreter. The script exercises real targets from a temporary directory, restricts the child PATH and forces a port conflict on loopback. Run `python scripts/browser_check.py --trials` for recorded experiment and invariant navigation. The browser checks themselves require the development Node and Chromium tools. The installed application does not.
+For the plain installation check, use a fresh virtual environment with pip and install the local wheel without extras. Run `python scripts/check_core.py` with that interpreter. In a second environment install the wheel with `[all]` and run `python scripts/installed_workflow.py`. The script exercises real targets from a temporary directory, restricts the child PATH and forces a port conflict on loopback. Run `python scripts/browser_check.py --large` for long timeline seeks and `python scripts/browser_check.py --trials` for recorded experiment and invariant navigation. The browser checks themselves require the development Node and Chromium tools. The installed application does not.
 
 The concurrency check uses four worker threads, a queue of 16 and temporary recording storage. It compares every balance change with an independent sequence, checks the final state in each lane and scans the stored files for a synthetic credential. Run it again with the interpreter from the isolated wheel installation. Use normal Python mode so assertions run.
 

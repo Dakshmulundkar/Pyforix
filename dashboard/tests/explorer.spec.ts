@@ -1,9 +1,60 @@
 import { test, expect } from "@playwright/test";
 test("open real failure, inspect locals and navigate", async ({ page }) => {
+  test.setTimeout(60000);
   const errors: string[] = [];
+  const paths: string[] = [];
+  page.on("request", (r) => paths.push(new URL(r.url()).pathname));
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(process.env.PYFORIX_TEST_URL!);
+  await expect(page.locator(".session").first()).toContainText("buggy.py");
   await page.locator(".session").first().click();
+  await expect(page.locator(".views button")).toHaveCount(0);
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+  const playback = page.getByRole("button", { name: "Play or pause" });
+  await page.getByLabel("Playback speed").selectOption("4");
+  const timeline = page.getByRole("slider", { name: "Timeline" });
+  const last = Number(await timeline.getAttribute("max"));
+  expect(last).toBeGreaterThan(1);
+  for (const pass of ["cold", "warm"]) {
+    const watch = await timeline.evaluateHandle((slider) => {
+      const workspace = document.querySelector(".workspace")!;
+      const events: number[] = [];
+      let flashes = 0;
+      const observer = new MutationObserver((changes) => {
+        for (const change of changes) {
+          if (change.target === slider)
+            events.push(Number((slider as HTMLInputElement).value));
+          else if (workspace.classList.contains("pending")) flashes++;
+        }
+      });
+      observer.observe(workspace, { attributeFilter: ["class"] });
+      observer.observe(slider, { attributeFilter: ["aria-valuetext"] });
+      return { observer, events, flashes: () => flashes };
+    });
+    const start = Date.now();
+    await playback.click();
+    await expect(playback).toBeDisabled({ timeout: 10000 });
+    await expect(playback).toHaveAttribute("aria-pressed", "false");
+    const result = await watch.evaluate(({ observer, events, flashes }) => {
+      observer.disconnect();
+      return { events, flashes: flashes() };
+    });
+    await watch.dispose();
+    console.log(pass, Date.now() - start, "ms, pending frames", result.flashes);
+    expect(result.flashes).toBe(0);
+    expect(result.events).toEqual(
+      Array.from({ length: last - 1 }, (_, i) => i + 2),
+    );
+    await expect(page.locator(".monaco-editor").first()).toBeVisible();
+    await page.getByRole("button", { name: "First retained event" }).click();
+  }
+  await page.getByRole("button", { name: "Breakpoint", exact: true }).click();
+  await page
+    .getByLabel("Breakpoint condition")
+    .fill('variable = "balance" AND value < 8000');
+  await page.getByRole("button", { name: "Play to match" }).click();
+  await expect(page.getByLabel("Event number")).toHaveValue("10");
+  await expect(playback).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: /AssertionError #/ }).click();
   await expect(page.getByText("exception_observed")).toBeVisible();
   await page.getByRole("button", { name: "Step back" }).click();
@@ -14,6 +65,39 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await expect(page.locator(".monaco-editor").first()).toBeVisible();
   await page.getByRole("button", { name: "balance", exact: true }).click();
   await expect(page.getByText("Binding history")).toBeVisible();
+  expect(paths.some((p) => /\/(metrics|findings|tests)$/.test(p))).toBe(false);
+  await page.getByLabel("Filter locals").fill("bal");
+  await expect(
+    page.getByRole("button", { name: "amount", exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("Filter locals").clear();
+  await page.getByRole("button", { name: "Bookmark event" }).click();
+  await page.getByRole("button", { name: "Step forward" }).click();
+  await expect(page.getByText("6000", { exact: true })).toBeVisible();
+  await page.locator(".pins").getByText("#9", { exact: true }).click();
+  await expect(page.getByText("8000", { exact: true })).toBeVisible();
+  await page.getByLabel("Playback speed").selectOption("2");
+  await page.keyboard.press("Control+k");
+  const quick = page.getByRole("combobox", {
+    name: "Search views, files and events",
+  });
+  await quick.fill("#10");
+  await expect(
+    page.getByRole("option", { name: /Jump to #10/i }),
+  ).toBeVisible();
+  await quick.press("Enter");
+  await expect(page.getByLabel("Event number")).toHaveValue("10");
+  await page.getByRole("button", { name: "Quick jump" }).click();
+  await quick.fill("bookmark");
+  await quick.press("Enter");
+  await expect(page.getByLabel("Event number")).toHaveValue("9");
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(
+    page.getByRole("button", { name: "Toggle sidebar" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await page.keyboard.press("Escape");
   const accessible = await page.locator("body").ariaSnapshot();
   expect(accessible).toContain('navigation "Recording views"');
   expect(accessible).toContain('slider "Timeline"');
@@ -41,16 +125,26 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await expect(page.locator("code[role=status]")).toContainText(
     `Event ${selected}`,
   );
-  if (process.env.PYFORIX_SCREENSHOT)
+  if (process.env.PYFORIX_SCREENSHOT) {
+    await page.setViewportSize({ width: 1540, height: 960 });
+    await page.getByRole("button", { name: "balance", exact: true }).focus();
+    await page.mouse.move(0, 0);
     await page.screenshot({
       path: process.env.PYFORIX_SCREENSHOT,
       fullPage: true,
     });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole("heading", { name: "Execution explorer" }),
   ).toBeVisible();
-  await page.getByText("Query, invariants, memory and calls").click();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.getByRole("link", { name: "query" }).click();
+  await page.goBack();
+  await expect(page.getByLabel("Event number")).toHaveValue("9");
+  await page.goForward();
   await page.getByRole("button", { name: "Find events" }).click();
   await expect(
     page.getByRole("button", { name: /withdraw balance 8000/ }),
@@ -66,14 +160,15 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "First results" }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "memory" }).click();
   await expect(page.getByText(/GC cycles/)).toBeVisible();
+  await page.getByRole("link", { name: "call graph" }).click();
   await page.getByLabel("Filter functions").fill("unknown_function");
   await expect(page.getByText("No matching calls")).toBeVisible();
   await page.getByLabel("Filter functions").fill("withdraw");
   await expect(page.getByText("Call tree · first 1 activations")).toBeVisible();
-  await page
-    .getByText("Test outcomes, exception evidence and comparison")
-    .click();
+  await expect(page.locator(".react-flow__node")).toHaveCount(1);
+  await page.getByRole("link", { name: "compare" }).click();
   await page.getByLabel("Compare with").selectOption({ index: 1 });
   await expect(page.getByText(/Candidate divergence in balance/)).toBeVisible();
   await expect(page.getByText(/Possible duplicate deduction/)).toBeVisible();
@@ -81,6 +176,14 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await expect(page.getByText(/baseline · highest sampled RSS/)).toBeVisible();
   await expect(page.locator(".paired .point")).toHaveCount(2);
   await expect(page.locator(".paired")).toContainText("balance -= amount");
+  if (process.env.PYFORIX_COMPARISON_SCREENSHOT) {
+    await page.setViewportSize({ width: 1540, height: 960 });
+    await page.mouse.move(0, 0);
+    await page.screenshot({
+      path: process.env.PYFORIX_COMPARISON_SCREENSHOT,
+      fullPage: true,
+    });
+  }
   if (process.env.PYFORIX_LARGE) {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.getByRole("button", { name: "Recordings" }).click();
@@ -115,16 +218,26 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await page.getByRole("link", { name: "overview" }).click();
   await expect(page.getByText("Effective recording options")).toBeVisible();
   await page.reload();
+  await expect(page.getByText("Effective recording options")).toBeVisible();
+  await page.getByRole("link", { name: "explorer" }).click();
   await expect(page.getByLabel("Event number")).toHaveValue(
     process.env.PYFORIX_LARGE ? "99998" : "9",
   );
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByText("Recording settings")).toBeVisible();
   await page.getByRole("link", { name: "Docs" }).click();
   await expect(page.getByText("Using PyForix")).toBeVisible();
   await page.getByRole("link", { name: "Browse recordings" }).click();
   const count = process.env.PYFORIX_LARGE ? 3 : 2;
   const sessions = page.locator(".session");
+  await expect(sessions).toHaveCount(count);
+  await page.getByText("Exception groups", { exact: true }).click();
+  await page
+    .locator(".issues button")
+    .filter({ hasText: "AssertionError" })
+    .click();
+  await expect(sessions).toHaveCount(1);
+  await page.getByLabel("Clear search").click();
   await expect(sessions).toHaveCount(count);
   const failed = page
     .locator("section.row")

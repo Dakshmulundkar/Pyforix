@@ -80,6 +80,11 @@ def child() -> None:
             mode=recording_mode or None,
             memory=True if memory == "1" else None,
         )
+        if cfg.memory:
+            from importlib.util import find_spec
+
+            if find_spec("psutil") is None:
+                sys.exit('Memory profiling requires python -m pip install "pyforix[profiling]"')
         folder = Path(directory)
         if folder.resolve() != folder:
             raise ValueError("redirected sessions directory")

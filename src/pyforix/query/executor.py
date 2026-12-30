@@ -135,7 +135,9 @@ def matches(row: Row, field: str, op: str, val: Any) -> bool:
     return actual is not None and bool(OPS[op](actual, val))
 
 
-def query_page(folder: Path, text: str, cursor: int = 0) -> Row:
+def query_page(
+    folder: Path, text: str, cursor: int = 0, *, pivot: int | None = None, reverse: bool = False
+) -> Row:
     kind, conditions, limit, order = parse(text)
     if not 0 <= cursor <= 10000 or (cursor and kind == "first"):
         raise QueryError("Invalid cursor")
@@ -145,6 +147,12 @@ def query_page(folder: Path, text: str, cursor: int = 0) -> Row:
         raise QueryError("Invalid mapping path")
     clauses = []
     params: list[Any] = []
+    if pivot is not None:
+        if kind != "events" or order or path or not 0 <= pivot <= 2**31:
+            raise QueryError("Use a flat event condition for a breakpoint")
+        clauses.append("e.seq < ?" if reverse else "e.seq > ?")
+        params.append(pivot)
+        limit = 1
     post = []
     bindings = kind == "first"
     if kind in ("calls", "functions"):
@@ -187,7 +195,7 @@ def query_page(folder: Path, text: str, cursor: int = 0) -> Row:
         + " AND ".join(clauses)
         + " ORDER BY "
         + order
-        + "e.seq"
+        + ("e.seq DESC" if reverse else "e.seq")
         + (",v.variable_name" if bindings else "")
         + " LIMIT ? OFFSET ?"
     )

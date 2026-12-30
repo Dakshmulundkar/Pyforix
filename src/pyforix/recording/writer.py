@@ -14,6 +14,7 @@ from typing import Any
 from pyforix import __version__
 from pyforix.analysis.profiling import Site, Summary
 from pyforix.config import RecordingConfig
+from pyforix.integrations.metadata import labels
 from pyforix.models import Observation
 from pyforix.recording.checkpoints import History
 from pyforix.recording.ring_buffer import Window, WindowFull
@@ -30,6 +31,7 @@ class Writer:
         self.folder = folder
         self.cfg = cfg
         self.target = target
+        self.labels = labels()
         self.history = History(
             min(cfg.checkpoint_interval, max(1, cfg.flight_events // 2))
             if cfg.flight_events
@@ -87,6 +89,9 @@ class Writer:
                     encode(config).decode(),
                 ),
             )
+            if self.labels:
+                db.execute("CREATE TABLE build_context(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.executemany("INSERT INTO build_context VALUES(?,?)", self.labels.items())
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         manifest(self.folder, "recording", 0, None)
 

@@ -1,5 +1,7 @@
 # Security
 
+Request adapters are experimental. A sampled request writes a local SQLite session even when its successful recording is later deleted. Treat exception locations, trace IDs and release labels as sensitive. Supply only trusted build labels. Webhook delivery requires explicit host code and sends a reason and optional exception fingerprint. Configure a trusted HTTPS destination outside project files. Never construct webhook URLs from request fields or imported data. PyForix does not follow webhook redirects. Leave alerts disabled for offline use.
+
 Run only trusted programs. The child has your OS permissions. Do not record production credentials or personal data. Name filters miss aliases, literals and unrecognized names. Use a private recording folder, review files before sharing and delete locally when finished. There is no encryption or secure erasure. Never attach a raw trace to an issue. Report suspected exposure privately to the repository owner with a minimal sanitized reproducer.
 
 ## Trust boundaries

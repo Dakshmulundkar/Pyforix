@@ -9,6 +9,7 @@ export default defineConfig({
   },
   plugins: [tailwindcss()],
   build: {
+    target: "es2022",
     outDir: "../src/pyforix/api/static",
     emptyOutDir: true,
     license: { fileName: "THIRD_PARTY_LICENSES.md" },

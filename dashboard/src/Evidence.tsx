@@ -17,6 +17,8 @@ type Test = {
   end_seq: number;
 };
 type Finding = {
+  likely_cause?: string;
+  confidence: string;
   seq: number;
   exception: string;
   warning: string;
@@ -55,6 +57,11 @@ type Difference = {
   candidate: Point;
 };
 type Comparison = {
+  performance_regressions: {
+    function: string;
+    candidate_seq: number;
+    delta_ns: number;
+  }[];
   timing_changes: {
     function: string;
     baseline_seq: number;
@@ -104,7 +111,7 @@ function LinkedPoint({
   });
   const line = point.previous_observed_line || point.line;
   return (
-    <section className="point">
+    <section className={"point " + title.toLowerCase()}>
       <h3>{title}</h3>
       <button onClick={() => select(id, point.seq)}>
         #{point.seq} · {label(point)}
@@ -156,15 +163,18 @@ export function Evidence({
   const [baseline, setBaseline] = useState("");
   const base = "/sessions/" + id;
   const tests = useQuery({
+    enabled: view === "tests",
     queryKey: [base + "/tests"],
     queryFn: () => request<Test[]>(base + "/tests"),
   });
   const findings = useQuery({
+    enabled: view !== "tests",
     queryKey: [base + "/findings"],
     queryFn: () => request<Finding[]>(base + "/findings"),
   });
   const available = useQuery({
-    queryKey: ["baselines"],
+    enabled: view === "compare",
+    queryKey: ["/sessions?cursor=0"],
     queryFn: () => request<Page<Session>>("/sessions"),
   });
   const result = useQuery({
@@ -178,11 +188,17 @@ export function Evidence({
   });
   const diff = result.data;
   return (
-    <details
-      className="evidence"
-      open={["exceptions", "tests", "compare"].includes(view) || undefined}
-    >
-      <summary>Test outcomes, exception evidence and comparison</summary>
+    <section className="evidence">
+      <h2>
+        {view === "compare"
+          ? "Compare recordings"
+          : view === "tests"
+            ? "Test results"
+            : "Exception evidence"}
+      </h2>
+      {(tests.isFetching || findings.isFetching || available.isFetching) && (
+        <p>Loading observations…</p>
+      )}
       {view === "tests" && tests.data?.length === 0 && (
         <p>No pytest reports in this recording.</p>
       )}
@@ -211,6 +227,11 @@ export function Evidence({
           <button onClick={() => select(id, f.seq)}>
             {f.exception} #{f.seq}
           </button>{" "}
+          {f.likely_cause && (
+            <p>
+              Possible cause · {f.confidence} confidence · {f.likely_cause}
+            </p>
+          )}
           {f.warning}{" "}
           {f.candidates.map((c) => (
             <button
@@ -218,25 +239,34 @@ export function Evidence({
               disabled={!c.last_change}
               onClick={() => select(id, c.last_change)}
             >
-              {c.name} #{c.last_change} · {c.reason}
+              {c.name} #{c.last_change}
+              {c.reason !== f.likely_cause && " · " + c.reason}
             </button>
           ))}
         </div>
       ))}
-      <label>
-        Compare with{" "}
-        <select value={baseline} onChange={(e) => setBaseline(e.target.value)}>
-          <option value="">Choose baseline</option>
-          {available.data?.items
-            .filter((s) => s.id !== id && s.status === "completed")
-            .map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.display_name || s.id.slice(0, 8)} ·{" "}
-                {new Date(s.created_at).toLocaleString()}
-              </option>
-            ))}
-        </select>
-      </label>
+      {view === "compare" && (
+        <label>
+          Compare with{" "}
+          <select
+            value={baseline}
+            onChange={(e) => setBaseline(e.target.value)}
+          >
+            <option value="">Choose baseline</option>
+            {available.data?.items
+              .filter((s) => s.id !== id && s.status === "completed")
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.display_name ||
+                    s.first_source ||
+                    s.target_display ||
+                    s.id.slice(0, 8)}{" "}
+                  · {new Date(s.created_at).toLocaleString()}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       {result.isFetching && <p>Aligning observations…</p>}
       {(result.error || tests.error || findings.error || available.error) && (
         <p>Evidence unavailable</p>
@@ -247,35 +277,6 @@ export function Evidence({
             {diff.comparability} {diff.incompatible.join(", ")} · {diff.scope} ·{" "}
             {diff.warnings.join(" ")}
           </p>
-          {Object.entries(diff.memory_peaks).map(([label, m]) => (
-            <p key={label}>
-              {label} · highest sampled RSS {m.sampled_rss_bytes ?? "unknown"}{" "}
-              bytes · Python peak {m.python_peak_bytes} bytes
-            </p>
-          ))}
-          {diff.timing_changes.length > 0 && (
-            <details>
-              <summary>
-                Observed timing changes · slowest increases first
-              </summary>
-              <p>{diff.performance_warning}</p>
-              {diff.timing_changes.map((t) => (
-                <div key={t.candidate_seq}>
-                  {t.function}
-                  <button onClick={() => select(baseline, t.baseline_seq)}>
-                    Baseline #{t.baseline_seq} ·{" "}
-                    {(t.baseline_ns / 1e6).toFixed(3)} ms
-                  </button>
-                  <button onClick={() => select(id, t.candidate_seq)}>
-                    Candidate #{t.candidate_seq} ·{" "}
-                    {(t.candidate_ns / 1e6).toFixed(3)} ms
-                  </button>
-                  {t.delta_ns > 0 ? "+" : ""}
-                  {(t.delta_ns / 1e6).toFixed(3)} ms
-                </div>
-              ))}
-            </details>
-          )}
           {diff.first_observed && (
             <p>
               First observed difference · {diff.first_observed.variable} at #
@@ -313,6 +314,49 @@ export function Evidence({
                 binding.
               </p>
             </>
+          )}
+          {Object.entries(diff.memory_peaks).map(([label, m]) => (
+            <p key={label}>
+              {label} · highest sampled RSS {m.sampled_rss_bytes ?? "unknown"}{" "}
+              bytes · Python peak {m.python_peak_bytes} bytes
+            </p>
+          ))}
+          {diff.performance_regressions.length > 0 && (
+            <section>
+              <h3>Possible slowdowns · ≥20% and ≥1 ms</h3>
+              <p>{diff.performance_warning}</p>
+              {diff.performance_regressions.map((t) => (
+                <button
+                  key={t.candidate_seq}
+                  onClick={() => select(id, t.candidate_seq)}
+                >
+                  {t.function} +{(t.delta_ns / 1e6).toFixed(2)} ms
+                </button>
+              ))}
+            </section>
+          )}
+          {diff.timing_changes.length > 0 && (
+            <details>
+              <summary>
+                Observed timing changes · slowest increases first
+              </summary>
+              <p>{diff.performance_warning}</p>
+              {diff.timing_changes.map((t) => (
+                <div key={t.candidate_seq}>
+                  {t.function}
+                  <button onClick={() => select(baseline, t.baseline_seq)}>
+                    Baseline #{t.baseline_seq} ·{" "}
+                    {(t.baseline_ns / 1e6).toFixed(3)} ms
+                  </button>
+                  <button onClick={() => select(id, t.candidate_seq)}>
+                    Candidate #{t.candidate_seq} ·{" "}
+                    {(t.candidate_ns / 1e6).toFixed(3)} ms
+                  </button>
+                  {t.delta_ns > 0 ? "+" : ""}
+                  {(t.delta_ns / 1e6).toFixed(3)} ms
+                </div>
+              ))}
+            </details>
           )}
           {diff.differences.map((d) => (
             <div key={d.candidate.seq + d.variable}>
@@ -355,6 +399,6 @@ export function Evidence({
           )}
         </>
       )}
-    </details>
+    </section>
   );
 }

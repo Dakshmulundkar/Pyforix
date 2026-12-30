@@ -42,6 +42,7 @@ class Recorder:
         self.session_id: str | None = None
         self.tracer: Tracer | None = None
         self.reason: str | None = None
+        self.failed = False
 
     def __enter__(self) -> Self:
         if self.session_id or sys.gettrace() is not None or sys.getprofile() is not None:
@@ -102,7 +103,7 @@ class Recorder:
         tracer, self.tracer = self.tracer, None
         tracer.stop()
         tracer.sink.writer.reports = tuple(self.reports)
-        tracer.sink.finish("failed" if kind else "completed", None)
+        tracer.sink.finish("failed" if kind or self.failed else "completed", None)
         self.reason = tracer.sink.reason
         return False
 

@@ -1,7 +1,10 @@
 export type Session = {
+  context?: Record<string, string>;
   id: string;
   status: string;
   created_at: string;
+  target_display?: string;
+  first_source?: string | null;
   mode: string;
   python_version: string;
   last_committed_seq: number;
@@ -15,6 +18,7 @@ export type Session = {
   dropped_events: number;
   truncated_count: number;
   observations?: number;
+  last_observation_seq?: number | null;
   source_files?: { source_id: number; relative_path: string; seq: number }[];
   experiment?: {
     attempts: {
@@ -65,6 +69,31 @@ export type Page<T> = {
   has_more: boolean;
 };
 export const api = "/api/v1";
+// Lay out the visible forest only. A filtered parent can be outside the page.
+export function layoutCalls(calls: { id: string; parent_id?: string }[]) {
+  const positions = new Map<string, { x: number; y: number }>();
+  const ids = new Set(calls.map((c) => c.id));
+  const children = new Map<string, string[]>();
+  for (const c of calls) {
+    const parent = c.parent_id || "";
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(c.id);
+  }
+  let row = 0;
+  function place(id: string, depth: number) {
+    if (positions.has(id)) return;
+    const point = { x: depth * 234, y: 0 };
+    positions.set(id, point);
+    const start = row;
+    for (const child of children.get(id) || []) place(child, depth + 1);
+    if (row === start) row++;
+    point.y = (start + row - 1) * 46;
+  }
+  for (const c of calls)
+    if (!c.parent_id || !ids.has(c.parent_id)) place(c.id, 0);
+  for (const c of calls) place(c.id, 0);
+  return positions;
+}
 export async function request<T>(
   path: string,
   opts: RequestInit = {},

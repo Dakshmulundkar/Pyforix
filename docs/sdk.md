@@ -1,4 +1,58 @@
-# Synchronous SDK
+# Python SDK
+
+## Request recording
+
+These experimental adapters use the Python standard library and the host application's installed framework. The default samples 1% of requests, traces calls, returns and exceptions under the chosen root, and captures neither locals nor source. Set the sample rate to 1 for local testing. A sampled request creates a private on-disk recording. By default PyForix keeps uncaught failures, HTTP 5xx responses and selected exception triggers, and attempts to delete ordinary successful sessions. A crash, lock or disk failure can leave files behind.
+
+```python
+from pathlib import Path
+from pyforix.integrations.web import Monitor
+
+monitor = Monitor(
+    Path(__file__).resolve().parent,
+    sample_rate=1.0,
+    window=500,
+    max_events=5000,
+    max_seconds=10,
+    exceptions=("ZeroDivisionError",),
+)
+```
+
+Choose the wrapper for your application.
+
+- **FastAPI** — expose `application = monitor.fastapi(app)` as the ASGI entry point. Only HTTP scopes run under the recorder. The request task is isolated from other tasks. Worker threads, child tasks and sync handlers dispatched to a pool are outside this scope.
+- **Flask** — set `app.wsgi_app = monitor.flask(app.wsgi_app)` after creating the app. The wrapper ends when the WSGI callable returns, before streamed response iteration.
+- **Django** — define `record_request = monitor.django` in a module and include its dotted path, for example `"shop.monitoring.record_request"`, in `MIDDLEWARE`. This is synchronous middleware. Put it near the application to observe the response status.
+
+The first matching exception freezes the retained window, even if handled. Unselected caught exceptions alone do not keep successful requests. Set `keep_success=True` for comparative samples. The rolling buffer expires whole checkpoint segments and can retain fewer events than requested. The event and time limits stop capture even if a later failure occurs. The adapter uses a 16 MiB per-session budget and 64 queued observations. The sampler cannot recover an unsampled failure. A busy trace or profile hook skips capture. Inspect `monitor.skipped` and `monitor.errors` locally. Storage initialization and finalization are synchronous and can block an event loop. Measure latency and throughput against a representative workload before considering production use.
+
+### Release and trace correlation
+
+Set labels in the recording process. This also works with script recordings.
+
+```powershell
+$env:PYFORIX_RELEASE = "checkout-1.8.0"
+$env:PYFORIX_COMMIT = git rev-parse HEAD
+$env:PYFORIX_OTEL = "1"
+```
+
+Use a short, non-sensitive release label and a 7–64 digit hexadecimal revision. Invalid labels are skipped. With correlation enabled, start an OpenTelemetry span **before** entering the recorder, or place the tracing middleware outside the recording middleware. PyForix reads the active trace and span IDs at entry. It does not install an SDK, export spans, read baggage or propagate headers. Find the identifiers under Run context and search for them in Recordings. The environment supplies the revision, so verify the checkout separately.
+
+### Alerts
+
+Pass an alert policy to the monitor to receive failure and optional latency notifications.
+
+```python
+from pyforix.integrations.alerts import Alerts
+
+policy = Alerts(lambda event: print(event.reason, event.fingerprint),
+                cooldown=60, slow_ms=750)
+monitor = Monitor(".", sample_rate=0.01, alerts=policy)
+```
+
+For approved external delivery, replace the callback with `webhook(trusted_https_url)` from the same module. No destination is configured by default. The JSON POST contains only the product, reason and optional fingerprint. The sender uses a three-second socket timeout, refuses redirects and never retries. One background delivery may run at a time per policy. Cooldown is per reason. Delivery is best effort, including at shutdown. Check `policy.dropped` and `policy.errors`. Latency measures sampled handler time including trace overhead and excludes recorder setup and teardown.
+
+## Local recordings
 
 ```python
 from pyforix import Recorder, trace

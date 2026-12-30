@@ -1,3 +1,4 @@
+import asyncio
 import inspect
 import sys
 import threading
@@ -40,6 +41,7 @@ class Tracer:
         self.lanes = Lanes() if self.cfg.threads or self.cfg.tasks else None
         self.lock = threading.RLock()
         self.closed = False
+        self.request_task: asyncio.Task[Any] | None = None
         self.excluded: set[str] = set()
 
     def start(self) -> None:
@@ -86,6 +88,8 @@ class Tracer:
 
     def observe(self, frame: FrameType, event: str, arg: Any) -> "Tracer|None":
         try:
+            if self.request_task is not None and asyncio.current_task() is not self.request_task:
+                return None
             if self.sink.reason or event not in PHASES:
                 return None
             if self.cfg.mode == "lightweight" and event == "line":

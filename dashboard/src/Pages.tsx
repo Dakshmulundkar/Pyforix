@@ -40,10 +40,10 @@ index_text_values = false`}</pre>
       ) : (
         <>
           <p>
-            Use CPython 3.12 or 3.13 in a trusted project. The local wheel
+            Use CPython 3.12, 3.13 or 3.14 in a trusted project. The local wheel
             includes the dashboard. Substitute your program for app.py.
           </p>
-          <pre>{`python -m pip install ./pyforix-0.1.0.dev0-py3-none-any.whl
+          <pre>{`python -m pip install --upgrade "pyforix[all]"
 pyforix record app.py
 pyforix dashboard`}</pre>
           <p>
@@ -189,15 +189,29 @@ export function Overview({ session: s }: { session: Session }) {
   return (
     <section className="evidence">
       <h2>{s.display_name || "Session overview"}</h2>
+      <dl className="facts">
+        {[
+          ["Observations", s.observations?.toLocaleString()],
+          [
+            "Duration",
+            s.duration_ns == null
+              ? "Unavailable"
+              : (s.duration_ns / 1e6).toFixed(2) + " ms",
+          ],
+          ["Masked sources", s.saved_sources + " / " + s.source_count],
+          ["Dropped events", s.dropped_events],
+          ["Truncated events", s.truncated_count],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
       <p>
-        {s.observations} observations ·{" "}
-        {s.duration_ns == null
-          ? "Duration unavailable"
-          : (s.duration_ns / 1e6).toFixed(2) + " ms"}{" "}
-        · {s.saved_sources}/{s.source_count} masked sources available ·{" "}
-        {s.dropped_events} dropped · {s.truncated_count} truncated
+        Recorded {new Date(s.created_at).toLocaleString()} · <code>{s.id}</code>
       </p>
-      <p>{s.notes}</p>
+      {s.notes && <pre>{s.notes}</pre>}
       <details>
         <summary>Effective recording options</summary>
         <pre>{JSON.stringify(JSON.parse(s.config_json), null, 2)}</pre>

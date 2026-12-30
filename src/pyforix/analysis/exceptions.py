@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from pyforix.analysis.context import references, statement
+from pyforix.analysis.investigate import origins
 from pyforix.storage.database import reader
 from pyforix.storage.repository import StateUnavailable, state_at
 
@@ -192,7 +193,15 @@ def explain(db: sqlite3.Connection, row: sqlite3.Row) -> Value:
                     "reason": "Parent is another activation of this function",
                 }
             )
+    # Prefer concrete numeric evidence over a reference to the assertion's callee.
+    evidence.sort(key=lambda item: not (item.get("observations") or item.get("observed_zero")))
+    for item in evidence[:3]:
+        if item["last_change"]:
+            item["origins"] = origins(
+                db, item.get("frame_id", row["frame_id"]), item["name"], item["last_change"]
+            )
     return {
+        "likely_cause": evidence[0]["reason"] if evidence else None,
         "seq": seq,
         "exception": kind,
         "line": row["line"],
