@@ -18,6 +18,14 @@ def capture(root: Path, name: str, cfg: RecordingConfig) -> tuple[str | None, st
             return None, "unavailable"
         with path.open("rb") as stream:
             raw = stream.read(16385)
+        return masked(raw, cfg)
+    except (OSError, ValueError):
+        return None, "unavailable"
+
+
+def masked(raw: bytes, cfg: RecordingConfig) -> tuple[str | None, str]:
+    """Apply the recording policy to a bounded file or opt-in local Git blob."""
+    try:
         if len(raw) > 16384:
             return None, "oversize"
         text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
@@ -51,5 +59,7 @@ def capture(root: Path, name: str, cfg: RecordingConfig) -> tuple[str | None, st
         if len(view.encode("ascii", "backslashreplace")) > cfg.max_event_bytes // 2:
             return None, "oversize"
         return view, "sanitized"
-    except (OSError, ValueError, tokenize.TokenError, SyntaxError):
+    except (ValueError, tokenize.TokenError, SyntaxError):
+        return None, "unsupported"
+    except OSError:
         return None, "unavailable"

@@ -73,6 +73,24 @@ python -m pip install ".[all]"
 
 ## Quickstart
 
+With 0.1.3 and the web extra, try `pyforix demo` to investigate two local banking runs without a checkout. Close the server to discard this temporary example. For your own project, start with `pyforix doctor`. Use `pyforix record --source --open app.py` after reviewing the file. Omit `--source` to use the project setting. Source capture defaults to off.
+
+**Why did the balance drop twice?** Open the failed run at event 9, expand **balance**, choose **fixed.py** as the trusted baseline, and check an expected final value of `8000`. The next observation is `6000`. Jump to the first difference to see the preceding deduction. The same workflow works for a wrong answer without an exception. See [offline workflows and limits](https://github.com/Dakshmulundkar/Pyforix/blob/main/docs/offline-013.md).
+
+### Compare earlier runs and local Git history
+
+Open **Compare** to see earlier recordings, including failed attempts. PyForix selects the most recent earlier recording with the same recorded filename and project label. You can pick another run from the list. An automatic match is a suggestion. Check inputs before relying on it.
+
+For a tracked, unchanged Python script in a trusted local repository, run the following after reviewing the source.
+
+```sh
+pyforix record --source --git --open app.py
+```
+
+Expand **Local Git history** to compare masked code from a local commit with the saved code. To use an existing recording, start `pyforix dashboard --git-file app.py`. Only an actual recording can show past variable values. PyForix does not fetch from a remote, switch branches or run historical code.
+
+### Record the examples manually
+
 From the repository root, record the [fixed withdrawal](https://github.com/Dakshmulundkar/Pyforix/blob/main/examples/banking/fixed.py) as your baseline and then the [buggy version](https://github.com/Dakshmulundkar/Pyforix/blob/main/examples/banking/buggy.py).
 
 To see the source panel shown above, first review the example files and enable masked source capture in `pyforix.toml` at the repository root. This is optional and applies to new recordings.

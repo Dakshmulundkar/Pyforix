@@ -1,6 +1,6 @@
 # Local workflows
 
-In a recording, press **Ctrl+K** (or **⌘K**) to jump to a view, a recorded source file, a bookmark or an event such as `#42`. In Explorer, **←** and **→** step through observations, **Space** toggles playback and **B** bookmarks the selected event. Shortcuts apply outside text fields and editors. Bookmarks remain in memory while you explore this recording and disappear when you leave it or reload.
+In a recording, press **Ctrl+K** (or **⌘K**) to jump to a view, a recorded source file, a bookmark or an event such as `#42`. In Explorer, **←** and **→** step through observations, **Space** toggles playback and **B** bookmarks the selected event. Shortcuts apply outside text fields and editors. In 0.1.3 bookmarks, per-invocation watches and the selected value baseline persist locally with the recording. They are excluded from portable cases. See [offline workflows](offline-013.md).
 
 The colored timeline shows the current page of up to 250 events. Diamonds below the bars mark checkpoints. The slider spans the retained recording. Select **Changed** to filter current locals against the previous observation in the same frame. Open a variable to inspect its captured representation and binding history.
 

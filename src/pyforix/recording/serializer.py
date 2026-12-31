@@ -12,19 +12,32 @@ from pyforix.security.redaction import sensitive
 type Value = dict[str, Any]
 
 
+_ENCODER = json.JSONEncoder(allow_nan=False, separators=(",", ":"))
+
+
 def encode(data: object) -> bytes:
-    return json.dumps(data, allow_nan=False, separators=(",", ":")).encode("ascii")
+    return _ENCODER.encode(data).encode("ascii")
 
 
 class Snapshot:
     def __init__(self, cfg: RecordingConfig):
         self.cfg = cfg
+        self._name_policy: dict[str, bool] = {}
         self.refs: dict[int, str] = {}
         self._active: list[object] = []
         self.scope_complete = True
         self.truncated = False
         self.partial = False
         self.remaining = cfg.max_frame_bytes
+
+    def _sensitive_binding(self, name: str) -> bool:
+        # The immutable capture policy is scoped to one recorder. Never cache values or dict keys.
+        if name not in self._name_policy:
+            result = sensitive(name, self.cfg.exclude_variables)
+            if len(self._name_policy) < 512:
+                self._name_policy[name] = result
+            return result
+        return self._name_policy[name]
 
     def unknown(self, reason: str, tag: str = "truncated") -> Value:
         self.partial = True
@@ -151,7 +164,7 @@ class Snapshot:
                     continue
                 result[label] = (
                     self.unknown("secret_policy", "redacted")
-                    if sensitive(name, self.cfg.exclude_variables)
+                    if self._sensitive_binding(name)
                     else self._freeze(value, 0)
                 )
             raw = encode(result)

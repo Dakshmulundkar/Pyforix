@@ -49,6 +49,14 @@ class Timeline:
         updates = {}
         changes = []
         for name, value in current.items():
+            # Scalar tags disambiguate int/bool. Keep byte comparison for signed zero,
+            # graph ordering and nested containers.
+            if (
+                name in old
+                and value["type"] in ("int", "bool", "null", "str")
+                and value == old[name]
+            ):
+                continue
             if name not in old or encode(value) != encode(old[name]):
                 op = "update" if name in old else "create"
                 if name not in old and previous and not previous["scope_complete"]:
@@ -99,7 +107,10 @@ class Timeline:
             "frame": e.frame_id,
             "retire": self.retire,
             "enter": previous is None,
-            "meta": meta,
+            # Version 2 inherits unchanged frame metadata from the last observation.
+            "patch": meta
+            if previous is None
+            else {k: v for k, v in meta.items() if previous[k] != v},
             "set": updates,
             "remove": removed,
         }
@@ -117,4 +128,10 @@ def apply(state: State, delta: dict[str, Any]) -> None:
     for name in delta["remove"]:
         del bindings[name]
     bindings.update(delta["set"])
-    state[fid] = {**delta["meta"], "locals": bindings}
+    if "patch" in delta:
+        if delta["enter"]:
+            state[fid] = {**delta["patch"], "locals": bindings}
+        else:
+            state[fid].update(delta["patch"])
+    else:
+        state[fid] = {**delta["meta"], "locals": bindings}

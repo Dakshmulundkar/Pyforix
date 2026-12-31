@@ -36,6 +36,9 @@ export type Session = {
   };
   source_count?: number;
   saved_sources?: number;
+  database_bytes?: number;
+  queue_peak?: number;
+  backpressure_count?: number;
   config_json: string;
 };
 export type Row = {

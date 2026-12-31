@@ -5,6 +5,18 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   const paths: string[] = [];
   page.on("request", (r) => paths.push(new URL(r.url()).pathname));
   page.on("pageerror", (e) => errors.push(e.message));
+  const external: string[] = [];
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (
+      ["http:", "https:"].includes(url.protocol) &&
+      url.origin !== new URL(process.env.PYFORIX_TEST_URL!).origin
+    ) {
+      external.push(url.origin);
+      return route.abort();
+    }
+    return route.continue();
+  });
   await page.goto(process.env.PYFORIX_TEST_URL!);
   await expect(page.locator(".session").first()).toContainText("buggy.py");
   await page.locator(".session").first().click();
@@ -65,6 +77,26 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await expect(page.locator(".monaco-editor").first()).toBeVisible();
   await page.getByRole("button", { name: "balance", exact: true }).click();
   await expect(page.getByText("Binding history")).toBeVisible();
+  await page.getByLabel("Expected value").fill("8000");
+  await page.getByLabel("Expected value").press("Enter");
+  await expect(
+    page.getByText("Final observation differs from 8000"),
+  ).toBeVisible();
+  const fixed = page
+    .getByLabel("Trusted baseline")
+    .locator("option")
+    .filter({ hasText: "fixed.py" })
+    .first();
+  await expect(fixed).toHaveCount(1);
+  await page
+    .getByLabel("Trusted baseline")
+    .selectOption((await fixed.getAttribute("value")) ?? "");
+  await expect(page.getByText("First difference")).toBeVisible();
+  await page.getByRole("button", { name: "Watch", exact: true }).click();
+  await expect(page.locator(".watchRow")).toContainText("8000");
+  await page.getByLabel("Remove watch balance").click();
+  await expect(page.locator(".watchRow")).toHaveCount(0);
+  expect(external).toEqual([]);
   expect(paths.some((p) => /\/(metrics|findings|tests)$/.test(p))).toBe(false);
   await page.getByLabel("Filter locals").fill("bal");
   await expect(

@@ -17,8 +17,12 @@ from pyforix.storage.database import DATABASE, reader
 from pyforix.storage.repository import state_at
 
 
-def run(folder: Path):
-    (folder / "counter.py").write_text("value=0\nwhile value<50000:\n    value+=1\n")
+def run(folder: Path, count: int = 100000):
+    if count == 1000000:
+        (folder / "pyforix.toml").write_text(
+            "[recording]\nmax_session_bytes=1073741824\nmax_events=1000000\n"
+        )
+    (folder / "counter.py").write_text(f"value=0\nwhile value<{count // 2}:\n    value+=1\n")
     start = time.perf_counter()
     peak_disk = peak_rss = 0
     with subprocess.Popen(
@@ -30,7 +34,8 @@ def run(folder: Path):
         while process.poll() is None:
             try:
                 peak_rss = max(
-                    [peak_rss] + [child.memory_info().rss for child in parent.children()]
+                    [peak_rss]
+                    + [child.memory_info().rss for child in parent.children(recursive=True)]
                 )
                 peak_disk = max(
                     peak_disk, sum(p.stat().st_size for p in folder.glob("sessions/*/*"))
@@ -44,17 +49,20 @@ def run(folder: Path):
     with reader(path.parent) as db:
         session = db.execute("SELECT * FROM sessions").fetchone()
         assert session["status"] == "limited" and session["reason"] == "event_limit"
-        assert session["last_committed_seq"] == 100001 and session["dropped_events"] == 0
+        assert session["last_committed_seq"] == count + 1 and session["dropped_events"] == 0
         assert 0 < session["queue_peak"] <= 512
-        assert peak_disk <= 256 * 1024**2
+        assert peak_disk <= (1024 if count == 1000000 else 256) * 1024**2
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert not db.execute("PRAGMA foreign_key_check").fetchone()
         state = {}
         checkpoints = 0
         for n, row in enumerate(
-            db.execute("""SELECT e.seq,c.state_blob,d.delta_blob,d.valid
+            db.execute(
+                """SELECT e.seq,c.state_blob,d.delta_blob,d.valid
             FROM events e LEFT JOIN checkpoints c USING(seq) LEFT JOIN state_deltas d USING(seq)
-            WHERE e.seq<=100000 ORDER BY e.seq"""),
+            WHERE e.seq<=? ORDER BY e.seq""",
+                (count,),
+            ),
             1,
         ):
             assert n == row["seq"]
@@ -68,10 +76,10 @@ def run(folder: Path):
             assert state["f1"]["locals"] == (
                 {} if n < 3 else {"value": {"type": "int", "value": (n - 3) // 2}}
             )
-        assert n == 100000
+        assert n == count
         latencies = []
         for i in range(200):
-            seq = 3 + (i * 997) % 99998
+            seq = 3 + (i * 9973) % (count - 2)
             t = time.perf_counter()
             result = state_at(db, seq)
             latencies.append((time.perf_counter() - t) * 1000)
@@ -97,4 +105,4 @@ def run(folder: Path):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        run(Path(tmp).resolve())
+        run(Path(tmp).resolve(), 1000000 if "--million" in sys.argv else 100000)

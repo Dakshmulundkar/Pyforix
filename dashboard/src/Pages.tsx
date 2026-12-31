@@ -1,3 +1,4 @@
+import { Project } from "./Project";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Page, Session, request } from "./data";
@@ -8,6 +9,8 @@ export function Guidance({ settings }: { settings: boolean }) {
       <h1>{settings ? "Recording settings" : "Using PyForix"}</h1>
       {settings ? (
         <>
+          <Project />
+          <h2>Manual configuration example</h2>
           <p>
             Change pyforix.toml in the recording directory before the next run.
             The explorer displays the redacted options used by each recording in
@@ -199,6 +202,9 @@ export function Overview({ session: s }: { session: Session }) {
               : (s.duration_ns / 1e6).toFixed(2) + " ms",
           ],
           ["Masked sources", s.saved_sources + " / " + s.source_count],
+          ["Database", ((s.database_bytes ?? 0) / 1024).toFixed(1) + " KiB"],
+          ["Peak queue", s.queue_peak ?? "Unknown"],
+          ["Queue waits", s.backpressure_count ?? "Unknown"],
           ["Dropped events", s.dropped_events],
           ["Truncated events", s.truncated_count],
         ].map(([label, value]) => (

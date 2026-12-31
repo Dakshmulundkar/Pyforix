@@ -1,5 +1,9 @@
 # Contributing
 
+Building the local viewer requires Node, npm and a Python interpreter with the standard lzma module on PATH. Run `npm ci` and `npm run build` in dashboard before building distributions. The build compresses generated JS and CSS. FastAPI expands only requested assets and caches them in memory. The separate static demo build produces ordinary JS and CSS.
+
+Run `python scripts/browser_check.py --history` in a trusted checkout to exercise Git and previous-run comparisons. Use `python benchmarks/storage.py --million` for the extended storage check. Allow at least 1 GiB of temporary storage.
+
 The [release checklist](docs/releasing.md) covers build verification, optional dependencies, TestPyPI and production approval.
 
 Read the [architecture](docs/architecture.md) and [security guidance](SECURITY.md). Run the CI checks before submitting. Add a regression test for each change. Keep fixtures synthetic and record them with the actual engine. Never commit recordings, generated demo data or private configuration.

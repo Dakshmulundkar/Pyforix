@@ -1,6 +1,6 @@
 """Producer side of the bounded handoff."""
 
-from dataclasses import asdict
+from dataclasses import fields
 from pathlib import Path
 from queue import Full
 from time import perf_counter_ns
@@ -10,6 +10,38 @@ from pyforix.config import RecordingConfig
 from pyforix.models import Event, Observation
 from pyforix.recording.serializer import encode
 from pyforix.recording.writer import Writer
+
+# All Event fields are immutable, so the size check needs no deep copy.
+_HEADERS = tuple(f.name for f in fields(Event) if f.name != "locals_json")
+
+
+def fits(event: Event, limit: int) -> bool:
+    """Avoid temporary JSON when the worst possible header fits comfortably."""
+    room = limit - len(event.locals_json)
+    if room < 0:
+        return False
+    if not event.traceback and not event.source_text and room >= 1024:
+        # ASCII JSON needs at most two six-byte escapes per Unicode code point.
+        # Reserve 1024 bytes for keys, punctuation, literals and three line numbers.
+        chars = (
+            len(event.event_type)
+            + len(event.phase)
+            + len(event.frame_id)
+            + len(event.parent_frame_id or "")
+            + len(event.source)
+            + len(event.function)
+            + len(event.capture_status)
+            + len(event.exception_type or "")
+            + len(event.source_status)
+            + len(event.thread_id)
+            + len(event.task_id or "")
+        )
+        if 1024 + 12 * chars <= room and all(
+            n is None or n.bit_length() <= 64
+            for n in (event.line, event.previous_observed_line, event.first_line)
+        ):
+            return True
+    return len(encode({key: getattr(event, key) for key in _HEADERS})) <= room
 
 
 class Recorder:
@@ -49,9 +81,7 @@ class Recorder:
     def observe(self, event: Event) -> None:
         if not self.active():
             return
-        fields = asdict(event)
-        raw = fields.pop("locals_json")
-        if len(raw) + len(encode(fields)) > self.cfg.max_event_bytes:
+        if not fits(event, self.cfg.max_event_bytes):
             self.reason = "event_bytes_limit"
             return
         seq = self.writer.accepted + 1

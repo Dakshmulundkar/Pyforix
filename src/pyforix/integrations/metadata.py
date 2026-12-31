@@ -7,6 +7,9 @@ import sys
 
 def labels() -> dict[str, str]:
     result = {}
+    project = os.getenv("PYFORIX_PROJECT", "")
+    if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._+-]{0,63}", project):
+        result["project"] = project
     release = os.getenv("PYFORIX_RELEASE", "")
     if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._+-]{0,63}", release):
         result["release"] = release

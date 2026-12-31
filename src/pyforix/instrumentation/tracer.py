@@ -43,6 +43,7 @@ class Tracer:
         self.closed = False
         self.request_task: asyncio.Task[Any] | None = None
         self.excluded: set[str] = set()
+        self.snapshot = Snapshot(self.cfg)
 
     def start(self) -> None:
         if sys.gettrace() is not None or sys.getprofile() is not None:
@@ -112,6 +113,8 @@ class Tracer:
                     ):
                         self.excluded.add(filename)
                     return None
+                if self.cfg.mode == "lightweight" and not code.co_flags & SUSPENDABLE:
+                    frame.f_trace_lines = False
                 sampler = self.sink.sampler
                 if sampler and len(sampler.paths) < 1024:
                     sampler.paths[filename] = path
@@ -144,7 +147,7 @@ class Tracer:
                 if type(bindings) is dict or (
                     sys.version_info >= (3, 13) and code.co_flags & inspect.CO_OPTIMIZED
                 ):
-                    snapshot = Snapshot(self.cfg)
+                    snapshot = self.snapshot
                     raw, status = snapshot.capture(
                         bindings, frame.f_globals if self.cfg.capture_globals else None
                     )

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && python ../scripts/pack_assets.py",
     "test": "vitest run",
     "e2e": "playwright test",
     "dev": "vite",

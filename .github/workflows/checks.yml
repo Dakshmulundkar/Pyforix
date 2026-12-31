@@ -42,6 +42,7 @@ jobs:
         working-directory: dashboard
       - run: uv run --locked python scripts/browser_check.py --large
       - run: uv run --locked python scripts/browser_check.py --trials
+      - run: uv run --locked python scripts/browser_check.py --history
       - run: uv run --locked python scripts/build_demo.py
       - run: npm run demo
         working-directory: dashboard

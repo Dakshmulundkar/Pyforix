@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import lzma
 import re
 import tarfile
 import zipfile
@@ -95,6 +96,11 @@ def verify(dist: Path = ROOT / "dist") -> list[Path]:
             raise ValueError("Unexpected file outside the source package")
         for name in expected:
             current = (ROOT / "src" / name).read_bytes()
+            if "/static/assets/" in name and (
+                not name.endswith((".js.xz", ".css.xz"))
+                or not lzma.decompress(current, memlimit=32 << 20)
+            ):
+                raise ValueError("Invalid compressed viewer asset")
             member = source.extractfile(f"{prefix}/src/{name}")
             if member is None or member.read() != current or wheel.read(name) != current:
                 raise ValueError(f"Stale application resource {name}")

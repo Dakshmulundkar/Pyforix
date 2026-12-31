@@ -12,6 +12,7 @@ from pathlib import Path
 
 import uvicorn
 
+from pyforix.analysis.git_history import GitHistory
 from pyforix.api.main import create_app
 from pyforix.api.server import run_local
 
@@ -49,6 +50,13 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
         cwd=tmp,
         check=True,
     )
+    history = None
+    if "--history" in sys.argv:
+        history = GitHistory(root / "examples/banking/buggy.py")
+        Path(tmp, "buggy.py").write_bytes((root / "examples/banking/fixed.py").read_bytes())
+        subprocess.run(
+            [sys.executable, "-m", "pyforix", "record", "buggy.py", "--memory"], cwd=tmp, check=True
+        )
     result = subprocess.run(
         [sys.executable, "-m", "pyforix", "record", root / "examples/banking/buggy.py", "--memory"],
         cwd=tmp,
@@ -60,7 +68,7 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
     ticket = secrets.token_urlsafe(32)
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(port, ticket),
+            create_app(port, ticket, history),
             log_level="error",
             timeout_keep_alive=2,
             timeout_graceful_shutdown=10,
@@ -79,7 +87,11 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
                 "node",
                 "node_modules/@playwright/test/cli.js",
                 "test",
-                "trials.spec.ts" if "--trials" in sys.argv else "explorer.spec.ts",
+                "history.spec.ts"
+                if history
+                else "trials.spec.ts"
+                if "--trials" in sys.argv
+                else "explorer.spec.ts",
             ],
             cwd=root / "dashboard",
             check=True,

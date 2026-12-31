@@ -3,10 +3,8 @@
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from http.client import HTTPSConnection
 from threading import Lock, Thread
 from time import monotonic
-from urllib.parse import urlsplit
 
 from pyforix.storage.catalog import folder_for, summary
 
@@ -23,32 +21,7 @@ class Alert:
 
 
 def webhook(url: str) -> Callable[[Alert], None]:
-    """Explicit HTTPS destination. Never follow redirects or send session contents."""
-    parts = urlsplit(url)
-    if (
-        parts.scheme != "https"
-        or not parts.hostname
-        or parts.username is not None
-        or parts.fragment
-        or any(ord(c) < 33 for c in url)
-    ):
-        raise ValueError("Choose a trusted HTTPS webhook")
-    host = parts.hostname
-    port = parts.port
-    target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
-
-    def deliver(alert: Alert) -> None:
-        conn = HTTPSConnection(host, port, timeout=3)
-        try:
-            conn.request(
-                "POST", target, body=alert.payload(), headers={"Content-Type": "application/json"}
-            )
-            if not 200 <= conn.getresponse().status < 300:
-                raise RuntimeError("Webhook rejected")
-        finally:
-            conn.close()
-
-    return deliver
+    raise ValueError("HTTPS delivery was removed in 0.1.3. Pass a local callback to Alerts.")
 
 
 class Alerts:

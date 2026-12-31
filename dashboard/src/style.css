@@ -1490,3 +1490,123 @@ th {
 .graph .react-flow__node {
   font-size: 13px;
 }
+
+.projectCard {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 16px 0;
+  background: #15181e;
+  overflow-wrap: anywhere;
+}
+.profiles,
+.limits,
+.watchRow,
+.valueTrail form,
+.valueTrail > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.profiles button {
+  flex: 1;
+  text-align: left;
+  align-items: start;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  min-height: 94px;
+}
+.profiles span,
+.projectCard p,
+.valueTrail p,
+.limits label {
+  color: var(--sub);
+  line-height: 1.45;
+  font-size: 13px;
+}
+.profiles button[aria-pressed="true"],
+.valueTrail button[aria-pressed="true"] {
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  background: #bafa800a;
+}
+.limits input {
+  width: 125px;
+}
+.limits {
+  flex-wrap: wrap;
+}
+.watchRow {
+  font: 12px var(--mono);
+  padding: 6px 12px;
+  background: #bafa800a;
+  overflow-wrap: anywhere;
+}
+.watchRow strong {
+  margin-left: auto;
+  color: var(--accent);
+}
+.valueTrail {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 10px;
+  background: #0e1015;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.valueTrail select,
+.valueTrail input {
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+}
+.valueTrail button {
+  font-size: 12px;
+}
+.valueTrail button.changePoint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+}
+.changePoint[aria-current="true"],
+.changePoint b {
+  color: var(--accent);
+}
+.changePoint em {
+  font: 12px var(--mono);
+  width: 100%;
+  color: #f7ba79;
+  text-align: left;
+}
+
+.gitHistory {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 16px 0;
+  background: #13171d;
+}
+.gitHistory summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--lilac);
+}
+.gitHistory pre {
+  max-height: 380px;
+  overflow: auto;
+  line-height: 1.65;
+  white-space: pre;
+}
+.gitHistory .added {
+  color: var(--accent);
+  background: #aafa8212;
+}
+.gitHistory .removed {
+  color: #ffa5ab;
+  background: #ff6c7712;
+}

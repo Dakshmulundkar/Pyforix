@@ -63,7 +63,7 @@ def export_json(folder: Path) -> bytes:
             c.state_blob,d.delta_blob,d.valid
             FROM events e JOIN frames f ON f.id=e.frame_id JOIN sources s ON s.id=e.source_id
             LEFT JOIN checkpoints c ON c.seq=e.seq AND c.codec='json' AND c.complete=1 AND c.model_version=1
-            LEFT JOIN state_deltas d ON d.seq=e.seq AND d.codec='json' AND d.model_version=1
+            LEFT JOIN state_deltas d ON d.seq=e.seq AND d.codec='json' AND d.model_version IN (1,2)
             LEFT JOIN exceptions x ON x.seq=e.seq ORDER BY e.seq"""):
             require(row["event_type"] in ("CALL", "LINE", "EXCEPTION", "RETURN"))
             require(row["thread_id"] == "t1" and row["capture_status"] != "unsupported_suspension")

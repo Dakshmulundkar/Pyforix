@@ -42,7 +42,7 @@ def summary(folder: Path, *, include_source: bool = False) -> dict[str, Any]:
                 FROM sessions"""
         result = dict(db.execute(sql).fetchone())
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='build_context'").fetchone():
-            result["context"] = dict(db.execute("SELECT name,value FROM build_context LIMIT 4"))
+            result["context"] = dict(db.execute("SELECT name,value FROM build_context LIMIT 5"))
         if include_source:
             from pyforix.analysis.investigate import signature
 
@@ -103,6 +103,8 @@ def delete(key: str | UUID) -> None:
             DATABASE + "-shm",
             "manifest.json",
             "manifest.tmp",
+            "preferences.json",
+            "preferences.tmp",
             "writer.lock",
         }
         if any(
@@ -127,3 +129,39 @@ def annotate(key: UUID, display_name: str, notes: str) -> None:
                 "CREATE TABLE IF NOT EXISTS annotation(id INTEGER PRIMARY KEY CHECK(id=1),display_name TEXT NOT NULL,notes TEXT NOT NULL)"
             )
             db.execute("INSERT OR REPLACE INTO annotation VALUES(1,?,?)", (display_name, notes))
+
+
+def comparison_choices(key: UUID) -> list[dict[str, Any]]:
+    """Prefer the newest earlier run of this file within the same project."""
+    rows = sessions(include_source=True)
+    current = next((s for s in rows if s["id"] == str(key)), None)
+    if not current:
+        raise ValueError("Missing candidate")
+    project = current.get("context", {}).get("project")
+    options = []
+    fields = ("id", "status", "created_at", "display_name", "first_source", "target_display")
+    for row in rows:
+        if (
+            row is current
+            or row["status"] not in ("completed", "failed")
+            or not row["last_committed_seq"]
+        ):
+            continue
+        scope = row.get("context", {})
+        earlier = row["created_at"] < current["created_at"]
+        same = (
+            project == scope.get("project")
+            and bool(current.get("first_source"))
+            and row.get("first_source") == current["first_source"]
+        )
+        item = {k: row.get(k) for k in fields}
+        item.update(
+            context={k: scope[k] for k in ("project", "commit") if k in scope},
+            related=same,
+            earlier=earlier,
+        )
+        options.append(item)
+    options.sort(
+        key=lambda r: (r["related"] and r["earlier"], r["related"], r["earlier"]), reverse=True
+    )
+    return options

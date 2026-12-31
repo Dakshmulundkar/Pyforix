@@ -4,10 +4,13 @@ import { request, Page, Row } from "./data";
 
 type Group = {
   fingerprint: string;
+  project?: string;
   exception: string;
   file: string;
   line: number;
   count: number;
+  first_seen: string;
+  last_seen: string;
 };
 export function Issues({ choose }: { choose: (term: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -29,11 +32,16 @@ export function Issues({ choose }: { choose: (term: string) => void }) {
       {result.error?.message}
       {result.data?.items.length === 0 && "No recorded exceptions"}
       {result.data?.items.map((g) => (
-        <button key={g.fingerprint} onClick={() => choose(g.fingerprint)}>
+        <button
+          key={(g.project || "") + "/" + g.fingerprint}
+          onClick={() => choose(g.fingerprint)}
+        >
           <strong>
+            {g.project && g.project + " · "}
             {g.count} × {g.exception}
           </strong>{" "}
-          {g.file} · L{g.line}
+          {g.file} · L{g.line} · {g.first_seen?.slice(0, 10)} →{" "}
+          {g.last_seen?.slice(0, 10)}
         </button>
       ))}
       {cursor > 0 && (

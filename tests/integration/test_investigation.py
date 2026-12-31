@@ -13,7 +13,7 @@ from pyforix.analysis.comparison import compare
 from pyforix.analysis.exceptions import analyze
 from pyforix.analysis.investigate import groups, lineage
 from pyforix.cli.main import app
-from pyforix.integrations.alerts import Alert, Alerts, webhook
+from pyforix.integrations.alerts import Alerts, webhook
 from pyforix.integrations.web import Monitor
 from pyforix.query.executor import QueryError, query_page
 from pyforix.storage.catalog import folder_for, search_sessions, sessions
@@ -99,14 +99,8 @@ def test_request_capture():
 def test_webhook():
     with pytest.raises(ValueError):
         webhook("http://example.invalid")
-    with patch("pyforix.integrations.alerts.HTTPSConnection") as connect:
-        client = connect.return_value
-        client.getresponse.return_value.status = 302
-        with pytest.raises(RuntimeError):
-            webhook("https://example.invalid/notify")(Alert("failure", None))
-        assert client.request.call_count == 1
-        assert client.request.call_args.kwargs["body"] == Alert("failure", None).payload()
-        client.close.assert_called_once()
+    with pytest.raises(ValueError, match="local callback"):
+        webhook("https://example.invalid/notify")
 
 
 def test_retention_clock_and_latency():

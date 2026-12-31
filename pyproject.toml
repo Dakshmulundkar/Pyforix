@@ -76,13 +76,14 @@ artifacts = [
     "src/pyforix/api/static/THIRD_PARTY_LICENSES.md",
     "src/pyforix/api/static/assets/*.js",
     "src/pyforix/api/static/assets/*.css",
+    "src/pyforix/api/static/assets/*.xz",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pyforix"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/pyforix", "/README.md", "/pyproject.toml", "/SECURITY.md", "/pyforix.example.toml"]
+only-include = ["src/pyforix", "README.md", "pyproject.toml", "SECURITY.md", "pyforix.example.toml"]
 
 [tool.ruff]
 line-length = 100

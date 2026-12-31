@@ -3,6 +3,7 @@ import os
 import secrets
 import sqlite3
 from collections.abc import Awaitable, Callable
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -14,9 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from pyforix import __version__
+from pyforix.analysis.git_history import GitHistory
 from pyforix.replay.engine import Replay
 from pyforix.storage.catalog import annotate, delete, folder_for, search_sessions, summary
-from pyforix.storage.database import reader
+from pyforix.storage.database import DATABASE, MIN_BYTES, reader
 from pyforix.storage.portable import MAX_BYTES, export_json, import_json
 from pyforix.storage.repository import StateUnavailable
 
@@ -52,6 +54,35 @@ class Annotation(BaseModel):
     notes: str = Field(default="", max_length=2000)
 
 
+class Watch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    frame: str = Field(pattern="^f[0-9]{1,10}$")
+    name: str = Field(min_length=1, max_length=256)
+
+
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pins: list[Annotated[int, Field(ge=1, le=2**31)]] = Field(max_length=512)
+    watches: list[Watch] = Field(max_length=24)
+    baseline: UUID | None = None
+
+
+class Profile(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: str = Field(pattern="^[a-f0-9]{64}$")
+    profile: str = Field(max_length=12)
+    events: int = Field(ge=1, le=1000000)
+    budget: int = Field(ge=MIN_BYTES, le=2**30)
+
+
+class Inspection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    frame: str = Field(pattern="^f[0-9]{1,10}$")
+    name: str = Field(min_length=1, max_length=256)
+    baseline: UUID | None = None
+    expected: str | None = Field(default=None, max_length=64)
+
+
 class Breakpoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
     condition: str = Field(min_length=1, max_length=950)
@@ -59,7 +90,7 @@ class Breakpoint(BaseModel):
     reverse: bool = False
 
 
-def create_app(port: int, key: str) -> FastAPI:
+def create_app(port: int, key: str, history: GitHistory | None = None) -> FastAPI:
     if os.environ.get("PYFORIX_PROFILE", "local") != "local":
         raise RuntimeError("Only the static demo build may be used for public viewing")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -134,6 +165,71 @@ def create_app(port: int, key: str) -> FastAPI:
         res.set_cookie("pyforix", cookie, httponly=True, samesite="strict", path="/api/v1")
         return res
 
+    from pyforix.analysis.values import explain
+    from pyforix.project import profile_edit, project
+
+    @api.get("/sessions/{sid}/preferences")
+    def preferences(sid: UUID) -> Preferences:
+        from pyforix.storage.database import check_folder
+
+        folder = folder_for(sid)
+        check_folder(folder)
+        path = folder / "preferences.json"
+        if path.exists():
+            if path.stat().st_size > 131072:
+                raise ValueError("oversized preferences")
+            return Preferences.model_validate_json(path.read_bytes())
+        return Preferences(pins=[], watches=[])
+
+    @api.post("/sessions/{sid}/preferences")
+    def save_preferences(sid: UUID, body: Preferences) -> Preferences:
+        from pyforix.storage.database import lease
+
+        folder = folder_for(sid)
+        with lease(folder):
+            summary(folder)
+            tmp = folder / "preferences.tmp"
+            with tmp.open("x", encoding="utf8") as stream:
+                stream.write(body.model_dump_json())
+            tmp.replace(folder / "preferences.json")
+        return body
+
+    @api.get("/git")
+    def revisions() -> dict[str, Any]:
+        if history is None:
+            return {"revisions": {}}
+        return {"file": history.file.name, "revisions": history.revisions}
+
+    @api.get("/sessions/{sid}/git/{sha}")
+    def git_compare(sid: UUID, sha: str) -> dict[str, Any]:
+        if history is None:
+            raise HTTPException(404)
+        return history.compare(folder_for(sid), sha)
+
+    @api.get("/project")
+    def configuration() -> dict[str, Any]:
+        return project()
+
+    @api.post("/project")
+    def configure(body: Profile) -> dict[str, Any]:
+        try:
+            profile_edit(body.profile, body.revision, True, body.events, body.budget)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                409, "Reload and check file permissions, profile overrides or concurrent edits."
+            ) from exc
+        return project()
+
+    @api.post("/sessions/{sid}/explain")
+    def inspect_value(sid: UUID, body: Inspection) -> dict[str, Any]:
+        return explain(
+            folder_for(sid),
+            body.frame,
+            body.name,
+            folder_for(body.baseline) if body.baseline else None,
+            body.expected,
+        )
+
     @api.get("/health")
     def health() -> dict[str, str]:
         return {"version": __version__}
@@ -146,6 +242,13 @@ def create_app(port: int, key: str) -> FastAPI:
         search: Annotated[str, Query(max_length=256)] = "",
     ) -> dict[str, Any]:
         rows = search_sessions(search, status)
+        return page(rows[cursor : cursor + limit + 1], cursor, limit)
+
+    @api.get("/sessions/{sid}/comparisons")
+    def options(sid: UUID, cursor: Cursor = 0, limit: Limit = 100) -> dict[str, Any]:
+        from pyforix.storage.catalog import comparison_choices
+
+        rows = comparison_choices(sid)
         return page(rows[cursor : cursor + limit + 1], cursor, limit)
 
     @api.get("/issues")
@@ -188,6 +291,7 @@ def create_app(port: int, key: str) -> FastAPI:
     def session(sid: UUID) -> dict[str, Any]:
         folder = folder_for(sid)
         info = summary(folder)
+        info["database_bytes"] = (folder / DATABASE).stat().st_size
         with reader(folder) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='experiment'").fetchone():
                 trial = db.execute(
@@ -313,7 +417,7 @@ def create_app(port: int, key: str) -> FastAPI:
             )
 
     @api.get("/sessions/{sid}/variables/history")
-    def history(
+    def binding_history(
         sid: UUID,
         frame_id: str,
         name: str,
@@ -475,6 +579,22 @@ def create_app(port: int, key: str) -> FastAPI:
             ):
                 raise HTTPException(404)
             return FileResponse(STATIC / "index.html")
+
+        assets = {p.stem: p for p in (STATIC / "assets").glob("*.xz") if not p.is_symlink()}
+        if assets:
+
+            @lru_cache(maxsize=16)
+            def unpack(name: str) -> bytes:
+                import lzma
+
+                return lzma.decompress(assets[name].read_bytes(), memlimit=32 << 20)
+
+            @app.get("/assets/{name}")
+            def asset(name: str) -> Response:
+                if name not in assets:
+                    raise HTTPException(404)
+                mime = "text/css" if name.endswith(".css") else "text/javascript"
+                return Response(unpack(name), media_type=mime)
 
         app.mount("/", StaticFiles(directory=STATIC, html=True))
     return app

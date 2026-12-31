@@ -103,7 +103,7 @@ class History:
             )
         else:
             db.execute(
-                "INSERT INTO state_deltas VALUES(?,'json',1,?,?)",
+                "INSERT INTO state_deltas VALUES(?,'json',2,?,?)",
                 (seq, blob, int(not gap)),
             )
         self.baseline_required = gap

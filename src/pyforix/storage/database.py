@@ -62,6 +62,8 @@ def check_folder(folder: Path) -> None:
         "writer.lock",
         "manifest.json",
         "manifest.tmp",
+        "preferences.json",
+        "preferences.tmp",
     ):
         if (folder / name).is_symlink():
             raise ValueError("redirected session file")

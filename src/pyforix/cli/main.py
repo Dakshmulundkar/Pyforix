@@ -1,5 +1,9 @@
 import json
+import os
 import sqlite3
+import subprocess
+import sys
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib.util import find_spec
@@ -12,6 +16,7 @@ import typer
 from pyforix import __version__
 from pyforix.config import settings
 from pyforix.instrumentation.launcher import launch
+from pyforix.project import profile_edit, project
 from pyforix.replay.engine import Replay
 from pyforix.storage.catalog import delete, folder_for, session_root, sessions, summary
 from pyforix.storage.database import recover
@@ -43,6 +48,18 @@ def record(
     flight_recorder: bool = False,
     threads: bool = False,
     tasks: bool = False,
+    source: bool | None = typer.Option(
+        None, "--source/--no-source", help="Override masked source capture for this run."
+    ),
+    verbose: bool = typer.Option(
+        False, "--verbose", help="Print full tracebacks (may include secrets)."
+    ),
+    git: bool = typer.Option(
+        False,
+        "--git",
+        help="Label a matching local HEAD script and enable its history with --open.",
+    ),
+    viewer: bool = typer.Option(False, "--open", help="Start the local dashboard after recording."),
     module: bool = typer.Option(False, "--module", "-m"),
     root: Annotated[Path | None, typer.Option("--root", exists=True, file_okay=False)] = None,
     max_events: int | None = typer.Option(None, min=1, max=1_000_000),
@@ -67,6 +84,19 @@ def record(
         settings(Path("pyforix.toml"))
     except (OSError, ValueError) as exc:
         raise typer.BadParameter("Check project storage and loopback settings") from exc
+    commit = None
+    if git:
+        from pyforix.analysis.git_history import GitHistory
+
+        if module:
+            raise typer.BadParameter("Use --git with a tracked Python file")
+        try:
+            commit = GitHistory(Path(target)).label()
+        except (ValueError, OSError) as exc:
+            raise typer.BadParameter(
+                "Use an unchanged, tracked Python file up to 16 KiB in a trusted local repository."
+            ) from exc
+    saved: list[UUID] = []
     code = launch(
         target,
         module,
@@ -78,7 +108,16 @@ def record(
         flight_recorder,
         threads,
         tasks,
+        source,
+        verbose,
+        saved,
+        commit,
     )
+    if viewer and saved:
+        try:
+            dashboard(None, True, "127.0.0.1", saved[0], Path(target) if git else None)
+        except (typer.Exit, KeyboardInterrupt):
+            typer.echo(f"Reopen with pyforix dashboard --session {saved[0]}", err=True)
     raise typer.Exit(code if code >= 0 else 128 - code)
 
 
@@ -124,13 +163,37 @@ def show(session_id: UUID) -> None:
 
 
 @manage.command("search")
-def search_all(text: str = "", grouped: bool = False) -> None:
+def search_all(
+    text: str = "",
+    grouped: bool = False,
+    project_label: str | None = None,
+    reviewed_pass: UUID | None = None,
+) -> None:
     """Find sessions across the catalog or group their latest exceptions."""
     from pyforix.analysis.investigate import groups
     from pyforix.storage.catalog import search_sessions
 
     with operation():
         rows = search_sessions(text)
+        if project_label:
+            rows = [r for r in rows if r.get("context", {}).get("project") == project_label]
+        if reviewed_pass:
+            baseline = summary(folder_for(reviewed_pass))
+            if (
+                not project_label
+                or baseline.get("context", {}).get("project") != project_label
+                or baseline["status"] != "completed"
+            ):
+                raise typer.BadParameter(
+                    "Choose a completed pass with the same explicit --project-label"
+                )
+            matches = groups(rows)
+            for group in matches:
+                group["seen_before_and_after"] = (
+                    group["first_seen"] < baseline["created_at"] < group["last_seen"]
+                )
+            typer.echo(json.dumps(matches))
+            return
         typer.echo(json.dumps(groups(rows) if grouped else rows))
 
 
@@ -222,6 +285,16 @@ def dashboard(
     port: Annotated[int | None, typer.Option(min=1024, max=65535)] = None,
     browser: bool = True,
     host: str = "127.0.0.1",
+    session: UUID | None = None,
+    git_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--git-file",
+            exists=True,
+            dir_okay=False,
+            help="Allow masked history for one trusted local Python file.",
+        ),
+    ] = None,
 ) -> None:
     """Start the authenticated loopback dashboard."""
     require_extra("web", "fastapi", "pydantic", "uvicorn")
@@ -230,14 +303,31 @@ def dashboard(
     if host != "127.0.0.1":
         raise typer.BadParameter("Only 127.0.0.1 is supported")
     try:
-        serve(port or settings(Path("pyforix.toml")).get("server", {}).get("port", 8000), browser)
+        route = ""
+        if session:
+            from pyforix.storage.database import reader
+
+            with reader(folder_for(session)) as db:
+                seq = db.execute(
+                    "SELECT coalesce(min(seq),(SELECT last_committed_seq FROM sessions)) FROM exceptions"
+                ).fetchone()[0]
+            route = f"sessions/{session}/explorer?seq={seq}"
+        serve(
+            port or settings(Path("pyforix.toml")).get("server", {}).get("port", 8000),
+            browser,
+            route,
+            git_file,
+        )
     except OSError as exc:
         typer.echo(
             "Cannot start local dashboard. Check the port and private launch directory.", err=True
         )
         raise typer.Exit(1) from exc
-    except (RuntimeError, ValueError) as exc:
-        typer.echo("Check loopback configuration, profile and dashboard assets.", err=True)
+    except (RuntimeError, ValueError, sqlite3.Error) as exc:
+        typer.echo(
+            "Check loopback configuration, Git file history, profile and dashboard assets.",
+            err=True,
+        )
         raise typer.Exit(1) from exc
 
 
@@ -312,3 +402,150 @@ def report(
                 raise typer.Exit(4)
             if data["comparison"]["difference_count_bounded"]:
                 raise typer.Exit(3)
+
+
+@app.command()
+def init(profile: str = "standard", yes: bool = False) -> None:
+    """Preview or save a private, standard or source profile."""
+    with operation():
+        state = project()
+        rev = state["revision"]
+        typer.echo(f"Project {state['directory']} | Next recordings only")
+        typer.echo(profile_edit(profile, rev))
+        typer.echo("Capture may contain secrets. Targets and callbacks can use the network.")
+        if yes or (sys.stdin.isatty() and typer.confirm("Save these settings in pyforix.toml?")):
+            profile_edit(profile, rev, True)
+            typer.echo("Saved pyforix.toml")
+        else:
+            typer.echo("Preview only. Use --yes to save.")
+
+
+@app.command()
+def doctor(sanitized: bool = False) -> None:
+    """Check this interpreter and local capture settings without contacting a service."""
+    with operation():
+        info = project()
+        if not sanitized:
+            typer.echo(
+                f"Interpreter {sys.executable} | Project {info['directory']} | Storage {info['storage']}"
+            )
+        typer.echo(
+            f"PyForix {__version__} | Python {sys.version.split()[0]} | trace hook {sys.gettrace() is not None}"
+        )
+        for feature, modules in {
+            "web": ["fastapi", "uvicorn", "pydantic"],
+            "pytest": ["pytest"],
+            "profiling": ["psutil"],
+        }.items():
+            if all(find_spec(m) for m in modules):
+                typer.echo(feature + " available")
+            else:
+                typer.echo(f'{feature} missing. Use python -m pip install "pyforix[{feature}]"')
+        typer.echo("Priority CLI > environment > pyforix.toml > defaults")
+        typer.echo(
+            f"Overrides {info['overrides']} | {info['mode']} | source {info['source']} | locals {info['variables']}"
+        )
+        root = session_root()
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        from uuid import uuid4
+
+        probe = root / str(uuid4())
+        probe.mkdir(mode=0o700)
+        try:
+            with (probe / "probe").open("xb") as writer:
+                writer.write(b"1")
+        finally:
+            (probe / "probe").unlink(missing_ok=True)
+            probe.rmdir()
+        typer.echo(
+            f"Storage writable | session limit {info['budget']} bytes | free {info['free']} bytes"
+        )
+
+
+@app.command()
+def demo(browser: bool = True) -> None:
+    """Record two bundled synthetic examples in disposable, isolated storage."""
+    require_extra("web", "fastapi", "uvicorn")
+    examples = {
+        "fixed.py": 'def withdraw(balance: int, amount: int) -> int:\n    if amount > balance:\n        raise ValueError("insufficient balance")\n    balance -= amount\n    return balance\n\n\nif __name__ == "__main__":\n    assert withdraw(10_000, 2_000) == 8_000\n',
+        "buggy.py": '"""Intentional duplicate withdrawal for tracing exercises."""\n\n\ndef withdraw(balance: int, amount: int) -> int:\n    if amount > balance:\n        raise ValueError("insufficient balance")\n    balance -= amount\n    balance -= amount  # BUG\n    return balance\n\n\nif __name__ == "__main__":\n    assert withdraw(10_000, 2_000) == 8_000\n',
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        typer.echo(
+            "Banking example. Expect an assertion in buggy.py. Exit to delete both recordings."
+        )
+        env = dict(os.environ, PYFORIX_HOME=directory)
+        for key in (
+            "PYFORIX_MODE",
+            "PYFORIX_MAX_EVENTS",
+            "PYFORIX_PROJECT",
+            "PYFORIX_RELEASE",
+            "PYFORIX_COMMIT",
+            "PYTHONOPTIMIZE",
+        ):
+            env.pop(key, None)
+        command = [sys.executable, "-P", "-m", "pyforix"]
+        for name, code in examples.items():
+            (Path(directory) / name).write_text(code, encoding="utf8")
+            run = subprocess.run(
+                [*command, "record", "--source", name], cwd=directory, env=env, check=False
+            )
+            if run.returncode != int(name == "buggy.py"):
+                raise typer.Exit(1)
+        result = subprocess.run(
+            [*command, "dashboard", "--browser" if browser else "--no-browser"],
+            cwd=directory,
+            env=env,
+            check=False,
+        )
+        raise typer.Exit(result.returncode)
+
+
+@app.command()
+def case(
+    session_id: UUID,
+    start: int = 1,
+    end: int | None = None,
+    html: bool = False,
+    output: Path | None = None,
+) -> None:
+    """Preview sanitized evidence. Use --output to write. Portable slices need complete calls."""
+    from pyforix.reporting.case import evidence
+
+    with operation():
+        raw, preview = evidence(folder_for(session_id), start, end, report=html)
+        typer.echo(json.dumps(preview))
+        typer.echo(
+            "Review numbers and identifiers before sharing. Imports renumber events from 1.",
+            err=True,
+        )
+        if output:
+            if output.suffix.lower() != (".html" if html else ".pyforix"):
+                raise typer.BadParameter("Use .html with --html or .pyforix for import")
+            with output.open("xb") as stream:
+                stream.write(raw)
+
+
+@app.command()
+def explain(
+    session_id: UUID,
+    frame: str,
+    name: str,
+    expected: str | None = None,
+    baseline: UUID | None = None,
+) -> None:
+    """Follow scalar changes, optionally comparing a trusted pass and expected final value."""
+    from pyforix.analysis.values import explain as inspect_value
+
+    with operation():
+        typer.echo(
+            json.dumps(
+                inspect_value(
+                    folder_for(session_id),
+                    frame,
+                    name,
+                    folder_for(baseline) if baseline else None,
+                    expected,
+                )
+            )
+        )

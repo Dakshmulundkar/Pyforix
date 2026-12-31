@@ -1,5 +1,6 @@
+import { GitHistory } from "./GitHistory";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { Page, Session, request } from "./data";
 
 type Test = {
@@ -160,7 +161,7 @@ export function Evidence({
   view: string;
   select: (id: string, seq: number) => void;
 }) {
-  const [baseline, setBaseline] = useState("");
+  const [picked, setBaseline] = useState<string | null>(null);
   const base = "/sessions/" + id;
   const tests = useQuery({
     enabled: view === "tests",
@@ -172,14 +173,24 @@ export function Evidence({
     queryKey: [base + "/findings"],
     queryFn: () => request<Finding[]>(base + "/findings"),
   });
-  const available = useQuery({
+  const available = useInfiniteQuery({
     enabled: view === "compare",
-    queryKey: ["/sessions?cursor=0"],
-    queryFn: () => request<Page<Session>>("/sessions"),
+    queryKey: [base, "comparisons"],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      request<Page<Session & { related: boolean; earlier: boolean }>>(
+        base + "/comparisons?cursor=" + pageParam,
+        { signal },
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
+  const choices = available.data?.pages.flatMap((p) => p.items) ?? [];
+  const previous = choices.find((r) => r.related && r.earlier);
+  const baseline = picked ?? previous?.id ?? "";
+  const chosen = choices.find((r) => r.id === baseline);
   const result = useQuery({
     queryKey: ["compare", baseline, id],
-    enabled: !!baseline,
+    enabled: view === "compare" && !!baseline,
     queryFn: ({ signal }) =>
       request<Comparison>(
         "/compare?baseline=" + baseline + "&candidate=" + id,
@@ -253,19 +264,54 @@ export function Evidence({
             onChange={(e) => setBaseline(e.target.value)}
           >
             <option value="">Choose baseline</option>
-            {available.data?.items
-              .filter((s) => s.id !== id && s.status === "completed")
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.display_name ||
-                    s.first_source ||
-                    s.target_display ||
-                    s.id.slice(0, 8)}{" "}
-                  · {new Date(s.created_at).toLocaleString()}
-                </option>
-              ))}
+            {choices.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.id === previous?.id
+                  ? "Previous run · "
+                  : s.related
+                    ? "Same file · "
+                    : ""}
+                {s.display_name ||
+                  s.first_source ||
+                  s.target_display ||
+                  s.id.slice(0, 8)}{" "}
+                · {s.status} · {new Date(s.created_at).toLocaleString()} ·{" "}
+                {s.id.slice(0, 8)}
+              </option>
+            ))}
           </select>
         </label>
+      )}
+      {view === "compare" && (
+        <>
+          {available.hasNextPage && (
+            <button
+              disabled={available.isFetchingNextPage}
+              onClick={() => available.fetchNextPage()}
+            >
+              Load older recordings
+            </button>
+          )}
+          {available.isSuccess && !choices.length && (
+            <p>
+              No other completed or failed recordings yet. Record another run to
+              compare execution.
+            </p>
+          )}
+          {previous && picked === null && (
+            <p>
+              Showing the previous run with the same recorded file name and
+              project label. Check the inputs before treating it as a baseline.
+            </p>
+          )}
+          {chosen?.status === "failed" && (
+            <p>
+              Earlier run also failed. Differences are exploratory and cannot
+              establish a passing baseline.
+            </p>
+          )}
+          <GitHistory id={id} runs={choices} choose={setBaseline} />
+        </>
       )}
       {result.isFetching && <p>Aligning observations…</p>}
       {(result.error || tests.error || findings.error || available.error) && (

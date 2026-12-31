@@ -1,0 +1,3 @@
+#!/bin/sh
+# Optional. Run in the active Python environment. Never stage generated files.
+exec python -m pytest -q -p pyforix.integrations.pytest_plugin --pyforix --pyforix-failures-only

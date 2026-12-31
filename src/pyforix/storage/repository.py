@@ -11,12 +11,14 @@ class StateUnavailable(ValueError):
     """The requested sequence has no trustworthy reconstruction."""
 
 
-def decode(row: sqlite3.Row) -> dict[str, Any]:
-    if row["codec"] != "json" or row["model_version"] != 1:
+def decode(row: sqlite3.Row, *, delta: bool = False) -> dict[str, Any]:
+    if row["codec"] != "json" or row["model_version"] not in ((1, 2) if delta else (1,)):
         raise StateUnavailable("unsupported representation")
     result = json.loads(row["payload"])
     if type(result) is not dict:
         raise StateUnavailable("invalid record")
+    if delta and ("patch" in result) != (row["model_version"] == 2):
+        raise StateUnavailable("mismatched delta version")
     return result
 
 
@@ -38,7 +40,7 @@ def state_at(db: sqlite3.Connection, seq: int) -> State:
         ):
             if not delta["valid"] or delta["seq"] != cursor + 1:
                 raise StateUnavailable("recording gap")
-            apply(state, decode(delta))
+            apply(state, decode(delta, delta=True))
             cursor += 1
         if cursor != seq:
             raise StateUnavailable("not an available observation")

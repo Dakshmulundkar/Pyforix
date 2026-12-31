@@ -10,6 +10,7 @@ from pathlib import Path
 
 import uvicorn
 
+from pyforix.analysis.git_history import GitHistory
 from pyforix.api.main import STATIC, create_app
 
 
@@ -24,7 +25,7 @@ def run_local(server: uvicorn.Server, listener: socket.socket) -> None:
         server.run(sockets=[listener])
 
 
-def serve(port: int, browser: bool) -> None:
+def serve(port: int, browser: bool, route: str = "", git_file: Path | None = None) -> None:
     if not (STATIC / "index.html").exists():
         raise RuntimeError("Dashboard assets missing. Run npm ci and npm run build in dashboard.")
     ticket = secrets.token_urlsafe(32)
@@ -41,9 +42,9 @@ def serve(port: int, browser: bool) -> None:
         path = Path(directory) / "launch.html"
         with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
             f.write(
-                f'<meta http-equiv="refresh" content="0;url=http://127.0.0.1:{port}/#{ticket}">'
+                f'<meta http-equiv="refresh" content="0;url=http://127.0.0.1:{port}/{route}#{ticket}">'
             )
-        app = create_app(port, ticket)
+        app = create_app(port, ticket, GitHistory(git_file) if git_file else None)
         print(f"PyForix dashboard http://127.0.0.1:{port}", flush=True)
         print(f"Open the one-time dashboard launcher {path}", flush=True)
         if browser:

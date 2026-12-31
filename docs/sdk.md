@@ -49,7 +49,7 @@ policy = Alerts(lambda event: print(event.reason, event.fingerprint), cooldown=6
 monitor = Monitor(".", sample_rate=0.01, alerts=policy)
 ```
 
-For approved external delivery, replace the callback with `webhook(trusted_https_url)` from the same module. No destination is configured by default. The JSON POST contains only the product, reason and optional fingerprint. The sender uses a three-second socket timeout, refuses redirects and never retries. One background delivery may run at a time per policy. Cooldown is per reason. Delivery is best effort, including at shutdown. Check `policy.dropped` and `policy.errors`. Latency measures sampled handler time including trace overhead and excludes recorder setup and teardown.
+In 0.1.3 the built-in HTTPS sender is removed. Existing calls to `webhook(url)` fail immediately with migration guidance. Supply a local callable as shown above. No delivery channel is selected automatically. One callback can run at a time per policy, with cooldown per reason. Delivery is best effort. Check `policy.dropped` and `policy.errors`. User callbacks and independently configured tracing libraries run under your control.
 
 ## Local recordings
 

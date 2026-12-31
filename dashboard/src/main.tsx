@@ -1,3 +1,5 @@
+import { Project } from "./Project";
+import { usePreferences, Trail, Watches } from "./Trail";
 import React, { useState, useRef, useEffect, Suspense, lazy } from "react";
 import { Breakpoint, Issues } from "./Investigate";
 import { createRoot } from "react-dom/client";
@@ -378,6 +380,7 @@ function Library() {
           <Upload /> Import recording
         </button>
       </div>
+      <Project intro />
       <div className="insights">
         <div>
           <Archive />{" "}
@@ -798,6 +801,7 @@ function Timeline({
   );
 }
 function Details({
+  local,
   files,
   first,
   failure,
@@ -809,6 +813,7 @@ function Details({
   first: number;
   failure?: string;
   files: Session["source_files"];
+  local: ReturnType<typeof usePreferences>;
   state: Snapshot;
   jump: (n: number) => void;
 }) {
@@ -819,7 +824,13 @@ function Details({
   const id = state.stack.includes(chosen) ? chosen : state.frame_id;
   const frame = state.frames[id];
   const lineage = useData<
-    { seq: number; name: string; basis: string; inputs: string[] }[]
+    {
+      seq: number;
+      frame: string;
+      name: string;
+      basis: string;
+      inputs: string[];
+    }[]
   >(
     name
       ? base +
@@ -893,6 +904,11 @@ function Details({
         <h2>
           <FileCode2 />
           {source.data?.relative_path || frame.function}
+          {source.data?.content_text?.includes("# omitted") && (
+            <small title="Comments, string literals and sensitive lines can be omitted from captured code.">
+              Masked
+            </small>
+          )}
           <code>L{frame.line}</code>
         </h2>
         {source.data?.content_text ? (
@@ -913,10 +929,19 @@ function Details({
               {frame.function} · line {frame.line}
             </h3>
             <p>
-              Use the stack, variables and timeline to inspect this recording.
-              Enable capture_source before a new run to include reviewed code.
+              {base.split("/").pop()?.slice(0, 8)} ·{" "}
+              {source.data.capture_status === "oversize"
+                ? "File or masked view exceeds the capture limit. Try a smaller module (16 KiB maximum)."
+                : source.data.capture_status === "unsupported"
+                  ? "Use a UTF-8 Python file that can be tokenized."
+                  : source.data.capture_status === "unavailable"
+                    ? "Check file access and use a regular file under the selected root."
+                    : "No code stored. Enable capture_source for a new run with reviewed code."}{" "}
+              This recording remains unchanged.
             </p>
-            <pre>{"[recording]\ncapture_source = true"}</pre>
+            {source.data.capture_status === "omitted" && (
+              <pre>pyforix record --source {source.data.relative_path}</pre>
+            )}
             <a href="/settings">
               Recording settings <ChevronRight />
             </a>
@@ -934,6 +959,7 @@ function Details({
             <AlertTriangle /> {failure} · #{state.seq}
           </div>
         )}
+        <Watches local={local} state={state} />
         <div className="varFilters">
           <input
             value={query}
@@ -984,12 +1010,21 @@ function Details({
                   <summary>Captured value</summary>
                   <pre>{JSON.stringify(v, null, 2)}</pre>
                 </details>
+                <Trail
+                  key={id + k}
+                  local={local}
+                  base={base}
+                  name={k}
+                  frame={id}
+                  seq={state.seq}
+                  jump={jump}
+                />
                 {!!lineage.data?.length && <p>Possible origins</p>}
                 {lineage.data?.map((n) => (
                   <button key={n.seq + n.name} onClick={() => jump(n.seq)}>
                     #{n.seq} {n.name}{" "}
                     {n.inputs.length ? "← " + n.inputs.join(", ") : ""} ·{" "}
-                    {n.basis}
+                    {n.basis} · {n.frame}
                   </button>
                 ))}
                 {lineage.error && <Notice message={lineage.error.message} />}
@@ -1028,7 +1063,8 @@ function Explorer() {
     "call-graph",
   ].includes(currentView);
   const [speed, pace] = useState(1);
-  const [pins, mark] = useState<number[]>([]);
+  const local = usePreferences("/sessions/" + id);
+  const { pins } = local;
   const [focus, focusCode] = useState(false);
   const base = "/sessions/" + id;
   const session = useData<Session>(base);
@@ -1053,11 +1089,11 @@ function Explorer() {
     if (currentView !== "explorer") navigate("explorer");
   };
   function pin() {
-    mark((p) =>
-      p.includes(seq)
-        ? p.filter((n) => n !== seq)
-        : [...p, seq].sort((a, b) => a - b),
-    );
+    void local.save({
+      pins: pins.includes(seq)
+        ? pins.filter((n) => n !== seq)
+        : [...pins, seq].sort((a, b) => a - b),
+    });
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -1347,6 +1383,7 @@ function Explorer() {
               >
                 {state.data ? (
                   <Details
+                    local={local}
                     first={first}
                     failure={
                       errors.data?.items.find((x) => x.seq === state.data?.seq)
@@ -1453,7 +1490,9 @@ function Explorer() {
                 </code>
               </div>
               <div className="pins">
+                {local.error && <span role="alert">{local.error}</span>}
                 <button
+                  disabled={local.busy}
                   aria-label="Bookmark event"
                   title="Bookmark event (B)"
                   aria-pressed={pins.includes(seq)}
@@ -1592,7 +1631,14 @@ class Boundary extends React.Component<
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
   const ticket = location.hash.slice(1);
-  if (ticket) history.replaceState(null, "", "/sessions");
+  if (ticket)
+    history.replaceState(
+      null,
+      "",
+      location.pathname === "/"
+        ? "/sessions"
+        : location.pathname + location.search,
+    );
   if (ticket)
     await request("/bootstrap", {
       method: "POST",
