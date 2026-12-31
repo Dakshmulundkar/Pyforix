@@ -278,7 +278,7 @@ test("open real failure, inspect locals and navigate", async ({ page }) => {
   await failed.getByRole("button", { name: "Edit" }).click();
   await page.getByLabel("Display name").fill("Duplicate withdrawal");
   await page.getByLabel("Private notes").fill("PRIVATE_NOTE_CANARY");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(failed).toContainText("Duplicate withdrawal");
   const download = page.waitForEvent("download");
   await failed.getByLabel("Export sanitized recording").click();
